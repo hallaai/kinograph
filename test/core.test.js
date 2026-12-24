@@ -14,9 +14,9 @@ const P=`id,name,b,d,m,w
 15,Ed Lone,,,100,0`;
 const g=new Graph(T,P),all={a:1,d:1,w:1,m:1,o:1,e:1,p:1};
 test('reads quoted titles, roles, episodes and flags',()=>{assert.equal(g.T[0].t,'Harbour, North');assert.equal(g.E,7);const e=g.edges(2).find(x=>x.j===g.N+2).e;assert.equal(g.ep[e],1);assert.equal(g.fu[e],1);assert.equal(g.rl[2],'dw')});
-test('finds the path through shared people',()=>{const p=g.path(0,2,all,0,new Set());assert.deepEqual(p.nodes.map(i=>g.node(i).t),['Harbour, North','Bo Marek','The Long Stair','Cy Dorn','Paper Moonlight'])});
-test('link types can be switched off',()=>assert.equal(g.path(0,2,{a:1},0,new Set()),null));
-test('unconnected titles have no path',()=>assert.equal(g.path(0,3,all,0,new Set()),null));
+test('finds the path through shared people',()=>{const p=g.path(0,2,all,4,new Set());assert.deepEqual(p.nodes.map(i=>g.node(i).t),['Harbour, North','Bo Marek','The Long Stair','Cy Dorn','Paper Moonlight'])});
+test('link types can be switched off',()=>assert.equal(g.paths(0,2,{a:1}).length,0));
+test('unconnected titles have no path',()=>assert.equal(g.paths(0,3,all).length,0));
 test('recommends the title between two seeds',()=>{const r=g.recommend([0,2],all,.5);assert.equal(r.bridge[0].t,'The Long Stair')});
 test('Cyrillic queries find titles and Latin names',()=>{assert.equal(g.find('лестница')[0].t,'The Long Stair');assert.equal(g.find('линч')[0].t,'Ada Lynch');assert.equal(sound('Иствуд'),sound('Eastwood'))});
 test('concentration lowers a large cast',()=>{g.rank(0);const a=g.T[2].W;g.rank(1);assert.ok(g.T[2].W<a)});
@@ -24,4 +24,5 @@ test('a longer path is found when asked for',()=>{
   const head='id,t,o,r,k,y,ye,g,rt,v,c,S,n,st,fu,mx,my,e\n',row=(i,S,e)=>`${i},Film ${i},,,m,2000,,Drama,7,9000,0,${S},8,0,0,0,0,${e}`;
   const people='id,name,b,d,m,w\n'+Array.from({length:40},(_,i)=>`${i+1},Person ${i},,,${1000-i*20},0`).join('\n');
   const h=new Graph(head+[row(1,5,'0a9 39a9'),row(2,9,'0a9 1a9'),row(3,5,'1a9 39a9')].join('\n'),people);
-  assert.equal(h.paths(0,2,all,0,1)[0].nodes.length,3);const p=h.paths(0,2,all,1,1)[0].nodes;assert.equal(p.length,5);assert.equal(new Set(p).size,5)});
+  assert.equal(h.paths(0,2,all,0,0)[0].nodes.length,3);assert.deepEqual(h.paths(0,2,all,0,1).map(p=>p.films),[0,1]);const p=h.paths(0,2,all,1,1)[0].nodes;assert.equal(p.length,5);assert.equal(new Set(p).size,5)});
+test('says how far apart two titles are when the range is too short',()=>{const r=g.paths(0,2,all,0,0);assert.equal(r.near,1);assert.equal(r[0].films,1)});

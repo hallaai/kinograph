@@ -20,13 +20,16 @@ PREFIX wikibase: <http://wikiba.se/ontology#>
 ROLES = dict(P161="actor", P725="actor", P57="director", P58="writer", P170="writer", P86="composer",
              P344="cinematographer", P1040="editor", P162="producer")
 FILM = f"""{{ SELECT DISTINCT ?f WHERE {{ VALUES ?class {{ wd:Q11424 wd:Q5398426 }}
-  ?f wdt:P31/wdt:P279* ?class . ?f ^schema:about/wikibase:sitelinks ?n . FILTER(?n >= {MIN_WIKIS}) }} }}"""
+  ?f wdt:P31/wdt:P279* ?class . @WIKIS@ FILTER(?n >= {MIN_WIKIS}) }} }}"""
+# Endpoints store the number of Wikipedia articles in different places, so fetch() tries these in turn.
+WIKIS = ["?f wikibase:sitelinks ?n .", "?f ^schema:about/wikibase:sitelinks ?n .",
+         "{ SELECT ?f (COUNT(DISTINCT ?a) AS ?n) WHERE { ?a schema:about ?f . ?a schema:isPartOf ?w } GROUP BY ?f }"]
 PEOPLE = f"{{ SELECT DISTINCT ?p WHERE {{ {FILM} ?f {'|'.join('wdt:' + p for p in ROLES)} ?p }} }}"
 LANGS = 'FILTER(LANG(?l) = "en" || LANG(?l) = "mul" || LANG(?l) = "ru")'
 EPISODE = "?e wdt:P31/wdt:P279* wd:Q21191270 . ?e wdt:P179 ?f ."
 
 QUERIES = {
-    "titles": f"SELECT ?f ?imdb ?n WHERE {{ {FILM} ?f wdt:P345 ?imdb . ?f ^schema:about/wikibase:sitelinks ?n }}",
+    "titles": f"SELECT ?f ?imdb ?n WHERE {{ {FILM} ?f wdt:P345 ?imdb . @WIKIS@ }}",
     "series": f"SELECT DISTINCT ?f WHERE {{ {FILM} ?f wdt:P31/wdt:P279* wd:Q5398426 }}",
     "title_labels": f"SELECT ?f ?l WHERE {{ {FILM} ?f rdfs:label ?l . {LANGS} }}",
     "original": f"SELECT ?f ?l WHERE {{ {FILM} ?f wdt:P1476 ?l }}",
@@ -57,34 +60,50 @@ SKIP = ("documentary|short film|talk show|reality|news program|game show|quiz|po
         "film series|trilogy|media franchise|television special|variety show|professional wrestling")
 
 
+def ask(name, query, tries=6):
+    """Run one query, trying the endpoints in turn. Returns the TSV body, or None."""
+    for attempt in range(tries):
+        url = ENDPOINTS[attempt % len(ENDPOINTS)]
+        try:
+            req = urllib.request.Request(url, urllib.parse.urlencode({"query": PREFIX + query}).encode(),
+                                         {"Accept": "text/tab-separated-values", "User-Agent": AGENT})
+            body = urllib.request.urlopen(req, timeout=600).read()
+            if body.startswith(b"?"):
+                return body
+            log(name, url, "unexpected answer:", body[:300])
+        except Exception as e:
+            log(name, url, "failed:", e, e.read()[:500] if hasattr(e, "read") else "")
+        time.sleep(10 * (attempt + 1))
+
+
 def fetch(raw):
     os.makedirs(raw, exist_ok=True)
-    for name, q in QUERIES.items():
-        path = f"{raw}/{name}.tsv.gz"
-        if os.path.exists(path):
-            continue
-        for attempt in range(6):
-            url = ENDPOINTS[attempt % len(ENDPOINTS)]
-            try:
-                req = urllib.request.Request(url, urllib.parse.urlencode({"query": PREFIX + q}).encode(),
-                                             {"Accept": "text/tab-separated-values", "User-Agent": AGENT})
-                body = urllib.request.urlopen(req, timeout=600).read()
-                if not body.startswith(b"?"):
-                    raise ValueError(body[:300])
-                break
-            except Exception as e:
-                log(name, url, "failed:", e, e.read()[:500] if hasattr(e, "read") else "")
-                time.sleep(10 * (attempt + 1))
-        else:
+    todo = [n for n in QUERIES if not os.path.exists(f"{raw}/{n}.tsv.gz")]
+    if not todo:
+        return
+    for wikis in WIKIS:
+        body = ask("probe", f"SELECT (COUNT(?f) AS ?c) WHERE {{ {FILM} }}".replace("@WIKIS@", wikis), 2) or b"?c\n0"
+        found = int(re.search(r"\d+", body.decode().split("\n", 1)[1])[0])
+        log("probe:", found, "titles with", wikis)
+        if found > 5000:
+            break
+    else:
+        raise SystemExit("no way of counting Wikipedia articles found enough titles")
+    for name in todo:
+        body = ask(name, QUERIES[name].replace("@WIKIS@", wikis))
+        if body is None:
             raise SystemExit(f"query '{name}' failed on every endpoint, see the messages above")
-        with gzip.open(path, "wb") as f:
+        rows = body.count(b"\n") - 1
+        log(name, rows, "rows")
+        if not rows:
+            raise SystemExit(f"query '{name}' came back empty")
+        with gzip.open(f"{raw}/{name}.tsv.gz", "wb") as f:
             f.write(body)
-        log(name, body.count(b"\n") - 1, "rows")
         time.sleep(2)
 
 
 def table(raw, name):
-    d = pd.read_csv(f"{raw}/{name}.tsv.gz", sep="\t", dtype=str, quoting=3, keep_default_na=False)
+    d = pd.read_csv(f"{raw}/{name}.tsv.gz", sep="\t", dtype=str, quoting=3, keep_default_na=False, lineterminator="\n")
     d.columns = [c.lstrip("?") for c in d.columns]
     for c in d.columns:
         if c == "l":

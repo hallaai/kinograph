@@ -50,19 +50,26 @@ class Graph{
     return out.sort((x,y)=>y[0]-x[0]).slice(0,lim).map(x=>x[1])}
   // The heaviest path of a given length. Layer L holds the cheapest way to reach each node in L steps;
   // cost is low for heavy nodes and prominent roles, so a longer path may collect stronger nodes.
-  path(s,t,ok,len,ban){
+  path(s,t,ok,len,ban,far=this.steps(t,ok)){
     const M=this.M,{a,b,w,adj,st}=this,cost=i=>{const n=this.node(i),film=i<this.N;return(film?1:1.5)*n.q*n.q+(film&&n.n>300?1.2:0)};
     const D=[new Float32Array(M).fill(1e9)],Pe=[new Int32Array(M).fill(-1)];D[0][s]=0;let front=[s];
     const other=(e,i)=>a[e]===i?b[e]:a[e],used=(i,l,j)=>{while(l>0){if(i===j)return true;i=other(Pe[l][i],i);l--}return i===j};
-    for(let l=0;l<(len||14);l++){const d=D[l],n=D[l+1]=new Float32Array(M).fill(1e9),pe=Pe[l+1]=new Int32Array(M).fill(-1),next=[];
-      for(const i of front){if(i===t)continue;for(let k=st[i];k<st[i+1];k++){const e=adj[k],j=other(e,i);if((ban.has(j)&&j!==t)||!this.has(e,ok))continue;
+    for(let l=0;l<len;l++){const d=D[l],n=D[l+1]=new Float32Array(M).fill(1e9),pe=Pe[l+1]=new Int32Array(M).fill(-1),next=[];
+      for(const i of front){if(i===t)continue;for(let k=st[i];k<st[i+1];k++){const e=adj[k],j=other(e,i);if(far[j]>len-l-1||(ban.has(j)&&j!==t)||!this.has(e,ok))continue;
         const c=d[i]+.5*(1-w[e])+(j===t?0:cost(j));if(c>=n[j]||used(i,l,j))continue;if(n[j]>1e8)next.push(j);n[j]=c;pe[j]=e}}
       front=next;if(!front.length)return null;
-      if(n[t]<1e8&&(!len||l+1===len)){const nodes=[t],edges=[];let i=t;for(let q=l+1;q>0;q--){const e=Pe[q][i];edges.push(e);i=other(e,i);nodes.push(i)}return{nodes:nodes.reverse(),edges:edges.reverse()}}}
+      if(n[t]<1e8&&l+1===len){const nodes=[t],edges=[];let i=t;for(let q=l+1;q>0;q--){const e=Pe[q][i];edges.push(e);i=other(e,i);nodes.push(i)}return{nodes:nodes.reverse(),edges:edges.reverse()}}}
     return null}
-  // several paths that share no nodes; extra = how many films longer than the shortest way
-  paths(s,t,ok,extra=0,k=4){const ban=new Set(),r=[],first=this.path(s,t,ok,0,ban);if(!first)return r;let L=first.edges.length+2*extra;const max=L+4;
-    while(r.length<k&&L<=max){const p=this.path(s,t,ok,L,ban);if(!p){L+=2;continue}r.push(p);if(p.nodes.length===2){L+=2;continue}p.nodes.slice(1,-1).forEach(i=>ban.add(i))}return r}
+  // steps from t to every node, to skip nodes that cannot make it in time
+  steps(t,ok){const d=new Uint8Array(this.M).fill(99);d[t]=0;let f=[t];while(f.length){const n=[];for(const i of f)for(let k=this.st[i];k<this.st[i+1];k++){const e=this.adj[k],j=this.a[e]===i?this.b[e]:this.a[e];if(d[j]===99&&this.has(e,ok)){d[j]=d[i]+1;n.push(j)}}f=n}return d}
+  // up to k paths that share no nodes, with lo..hi films in between, taking turns between the lengths;
+  // when none is that short, near holds the smallest number of films that works
+  paths(s,t,ok,lo=0,hi=3,k=6){const ends=(s<this.N)+(t<this.N),far=this.steps(t,ok),r=[],ban=new Set();if(far[s]===99)return r;
+    const near=(far[s]-ends)/2;if(near>hi){lo=hi=near;r.near=near}
+    const open=[];for(let f=Math.max(lo,near);f<=hi;f++)open.push(f);
+    while(r.length<k&&open.length)for(const f of[...open]){if(r.length>=k)break;const p=f*2+ends?this.path(s,t,ok,f*2+ends,ban,far):null;if(!p){open.splice(open.indexOf(f),1);continue}
+      p.films=f;r.push(p);if(p.nodes.length===2)open.splice(open.indexOf(f),1);p.nodes.slice(1,-1).forEach(i=>ban.add(i))}
+    return r.sort((x,y)=>x.films-y.films)}
   // random walk with restart from node s
   walk(s,ok,it=7,al=.3){const M=this.M,E=this.E,k=Object.keys(ok).filter(c=>ok[c]).join('');
     if(this._k!==k){this._k=k;const W=this._w=new Float32Array(E),s1=this._s=new Float64Array(M);for(let e=0;e<E;e++){if(!this.has(e,ok))continue;const p=this.b[e],w=this.w[e]*(this.rl[e][0]==='p'?.4:1);W[e]=w;s1[this.a[e]]+=w;s1[p]+=w}}

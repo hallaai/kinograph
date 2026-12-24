@@ -42,6 +42,13 @@ nav{display:flex;gap:6px}nav button{flex:1 0 auto}
 .zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}.zoom button{width:44px;padding:0;font-size:20px}
 .ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px 28px;padding:16px 0}
 .ctl label,.ctl .l{display:block;font-weight:600;margin-bottom:4px}.ends{display:flex;justify-content:space-between}
+#dual{position:relative;height:44px}#dual::before,#dual::after{content:"";position:absolute;top:19px;height:6px;border-radius:3px;left:13px;right:13px;background:var(--line)}
+#dual::after{background:var(--hot);left:calc(13px + (100% - 26px)*var(--a,0));right:calc(13px + (100% - 26px)*(1 - var(--b,1)))}
+#dual input{position:absolute;inset:0;z-index:1;height:44px;margin:0;background:none;-webkit-appearance:none;appearance:none;pointer-events:none}
+#dual input::-webkit-slider-runnable-track{background:none;height:44px}#dual input::-moz-range-track{background:none}
+#dual input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:26px;height:26px;margin-top:9px;border-radius:50%;background:var(--hot);border:3px solid var(--bg);cursor:grab}
+#dual input::-moz-range-thumb{pointer-events:auto;width:22px;height:22px;border-radius:50%;background:var(--hot);border:3px solid var(--bg);cursor:grab}
+.paths .len{border:0;padding:16px 0 4px;font:800 21px/1.1 "Sofia Sans Extra Condensed","Arial Narrow",sans-serif}
 .pl button{min-height:40px;padding:0 11px}
 .paths{list-style:none;margin:10px 0 26px;padding:0}.paths li{padding:10px 0;border-top:1px solid var(--line);line-height:1.75}
 .paths button,.lk{border:0;background:none;padding:2px 0;min-height:0;font-weight:700;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
@@ -58,7 +65,7 @@ nav{display:flex;gap:6px}nav button{flex:1 0 auto}
 <div id="seeds" class="row"></div><div id="pre" class="row" style="margin-bottom:12px"></div></div>
 <div class="stage"><canvas id="cv" aria-label="Graph of connections between your picks. The paths are listed as text below."></canvas><div class="zoom"><button data-z="1.4" aria-label="Zoom in">+</button><button data-z=".7" aria-label="Zoom out">−</button><button data-z="0" aria-label="Fit all">⤢</button></div></div>
 <div class="w"><small id="hint" style="display:block;padding-top:8px">Coloured discs are titles, rings are people. Bigger nodes weigh more. Tap a node to open it.</small>
-<div class="ctl"><div><label for="extra">Path length: <span id="exv"></span></label><input type="range" id="extra" min="0" max="3" step="1" value="1"><div class="ends"><small>shortest</small><small>longer, heavier nodes</small></div></div>
+<div class="ctl"><div><span class="l">Films in between: <span id="exv"></span></span><div id="dual"><input type="range" id="lo" min="0" max="5" step="1" value="0" aria-label="From, number of films"><input type="range" id="hi" min="0" max="5" step="1" value="3" aria-label="To, number of films"></div><div class="ends"><small>shared person</small><small>through 5</small></div></div>
 <div><span class="l">Links to follow</span><div class="row pl" id="planes"></div></div>
 <div><label for="rare">Recommendations</label><input type="range" id="rare" min="0" max="1" step=".1" value=".5"><div class="ends"><small>well known</small><small>rare</small></div></div></div>
 <div id="out" aria-live="polite"></div></div></section>

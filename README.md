@@ -42,7 +42,7 @@ Tests use a tiny invented graph and need no data: `node --test test/core.test.js
 1. **Links.** Each credit gets a weight: a lead counts 1, a guest in one episode much less. Voice work is discounted.
 2. **Strength.** A title's score comes from its people; a person's score comes from their ten best *other* titles. Leaving the title itself out stops a film from lifting itself. The loop repeats until it settles.
 3. **Worlds.** Leiden community detection finds clusters of shared people. Cinemas with fewer IMDb votes are rescaled so they are not weak by default.
-4. **Paths.** Several routes that share no nodes. A slider sets how many films longer than the shortest way they may be; within that length the search takes the heaviest nodes. Columbo to Twin Peaks runs through *The West Wing* at the shortest, and through Spielberg, *Catch Me If You Can* and DiCaprio with one film more.
+4. **Paths.** Several routes that share no nodes. A two-ended slider sets how many films may lie in between, say 1 to 3 or exactly 2; for each length the search takes the heaviest nodes. Columbo reaches Twin Peaks through one film, *The West Wing*, or through two, *Catch Me If You Can* and *Marvin's Room*, by way of Spielberg and DiCaprio.
 5. **Recommendations.** A random walk with restart runs from every pick. Titles close to *all* picks come first, with an adjustable penalty for fame.
 
 `pipeline/build.py` does steps 1–3. `site/core.js` does the rest in the browser, with no server and no dependencies.

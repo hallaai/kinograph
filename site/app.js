@@ -7,12 +7,12 @@ const KIND={m:'film',t:'TV film',s:'series',i:'mini-series'};
 const PRE=[['Columbo + Twin Peaks',[1466074,98936]],['Dead Man + Parasite',[112817,6751668]],['Amélie + Oldboy',[211915,364569]],['Columbo + Stalker',[1466074,79944]]];
 const SORT={W:['Weight','How many strong people met in one title. The slider decides whether their number or their concentration matters more.'],h:['Hidden hubs','Many strong people, few viewers: the gap between node weight and fame.'],fu:['Star nurseries','Where future stars appeared before they were famous.'],rt:['Rating','Plain IMDb rating, for comparison.'],P:['People','People by strength: the sum of their best work.']};
 let META={source:'imdb'},wiki=false;
-let G,S={tab:'links',seeds:[],extra:1,ok:{a:1,d:1,w:1,m:1,o:1,e:1,p:1},rare:.5,g:.25,sort:'W',f:{}},shown=30;
+let G,S={tab:'links',seeds:[],lo:0,hi:3,ok:{a:1,d:1,w:1,m:1,o:1,e:1,p:1},rare:.5,g:.25,sort:'W',f:{}},shown=30;
 const name=n=>n.t,col=n=>COL[(WORLDS[n.c]||WORLDS[-1])[1]],dot=n=>`<i class="dot ${n.person?'p':''}" style="background:${col(n)}"></i>`;
 const roles=e=>[...G.rl[e]].map(c=>ROLE[c]).join(', ');
 const yrs=n=>n.person?[n.b,n.d].some(x=>x)?`${n.b||'?'}–${n.d||''}`:'':n.y+(n.k==='s'?'–'+(n.ye||''):'');
 const pl=(n,one,many=one+'s')=>n+' '+(n===1?one:many);
-const save=()=>{try{localStorage.setItem('kinograph',JSON.stringify({seeds:S.seeds.map(i=>[i<G.N?'t':'p',G.node(i).id]),extra:S.extra,ok:S.ok,rare:S.rare}))}catch(e){}};
+const save=()=>{try{localStorage.setItem('kinograph',JSON.stringify({seeds:S.seeds.map(i=>[i<G.N?'t':'p',G.node(i).id]),lo:S.lo,hi:S.hi,ok:S.ok,rare:S.rare}))}catch(e){}};
 const pack=()=>({...S,seeds:S.seeds.map(i=>[i<G.N?'t':'p',G.node(i).id])});
 const byId=([k,id])=>{const a=k==='t'?G.T:G.P,n=a.find(x=>x.id===id);return n&&n.i};
 
@@ -65,22 +65,26 @@ function rec(n,extra){return`<button class="rec" data-n="${n.i}">${dot(n)}<span>
 function why(n,deep){const q=i=>'“'+esc(name(G.node(i)))+'”',W=G.why(n.i,S.seeds,S.ok);return W.map(w=>{
   if(w.via.length)return w.via.slice(0,2).map(v=>esc(G.node(v.j).t)+(S.seeds.length>1?'':', '+roles(v.e1))).join(' and ')+(S.seeds.length>1?' → '+q(w.s):'');
   if(!deep)return'';const v=G.via(n.i,w.s,S.ok);return v?`${esc(G.node(v.p).t)} → ${q(v.t)} → ${v.q===w.s?'':esc(G.node(v.q).t)+' → '}${q(w.s)}`:''}).filter(Boolean).join('<br>')}
+const thru=n=>n?`Through ${pl(n,'film')}`:'Directly';
+const span=(a,b)=>a===b?(a?'exactly '+a:'none, a shared person'):`${a} to ${b}`;
+function range(){$('lo').value=S.lo;$('hi').value=S.hi;$('exv').textContent=span(S.lo,S.hi);$('dual').style.setProperty('--a',S.lo/5);$('dual').style.setProperty('--b',S.hi/5)}
 let job=0;
 function run(){save();$('seeds').innerHTML=S.seeds.map(i=>`<span><button class="nm" data-n="${i}">${esc(name(G.node(i)))}${i<G.N?', '+G.node(i).y:''}</button><button data-rm="${i}" aria-label="Remove ${esc(name(G.node(i)))}">×</button></span>`).join('');
-  $('extra').value=S.extra;$('exv').textContent=S.extra?`shortest + ${pl(S.extra,'film')}`:'shortest';$('planes').querySelectorAll('button').forEach(b=>b.ariaPressed=!!S.ok[b.dataset.p]);$('rare').value=S.rare;
+  range();$('planes').querySelectorAll('button').forEach(b=>b.ariaPressed=!!S.ok[b.dataset.p]);$('rare').value=S.rare;
   $('out').innerHTML='<p>Looking for connections…</p>';clearTimeout(job);job=setTimeout(calc,30)}
 function calc(){const s=S.seeds,m=s.length;L={n:new Map(),e:new Map()};if(!m){$('out').innerHTML='';lv.redraw();return}
-  lv.size();const tall=lv.h>lv.w,R=(m<3?230:300)*(1+.22*S.extra);
+  lv.size();const tall=lv.h>lv.w,R=(m<3?230:300)*(1+.18*Math.max(0,S.hi-1));
   s.forEach((i,q)=>{const t=q/m*6.283-1.57;m===1?put(i,0,0,1):m===2?put(i,tall?0:(q?R*1.35:-R*1.35),tall?(q?R:-R):0,1):put(i,R*Math.cos(t),R*Math.sin(t),1)});
-  let pairs=[];for(let i=0;i<m;i++)for(let j=i+1;j<m;j++)pairs.push([s[i],s[j]]);const k=m===2?4:m===3?2:1;
-  let all=[];for(const[a,b]of pairs)for(const p of G.paths(a,b,S.ok,S.extra,k))all.push({a,b,p});
+  let pairs=[];for(let i=0;i<m;i++)for(let j=i+1;j<m;j++)pairs.push([s[i],s[j]]);const k=m===2?(lv.w<600?5:6):m===3?3:2;let far=0;
+  let all=[];for(const[a,b]of pairs){const r=G.paths(a,b,S.ok,S.lo,S.hi,k);if(r.near)far=Math.max(far,r.near);for(const p of r)all.push({a,b,p})}
   const per={};for(const o of all){const key=o.a+'-'+o.b,q=per[key]=(per[key]??-1)+1,A=L.n.get(o.a),B=L.n.get(o.b),c=pairs.length===1?all.length:k,off=(q-(c-1)/2)*(tall?125:115),d=Math.hypot(B.x-A.x,B.y-A.y)||1,z=o.p.nodes.length-1;
     o.p.nodes.forEach((i,t)=>{const f=t/z;put(i,A.x+(B.x-A.x)*f-(B.y-A.y)/d*off*Math.sin(f*3.14),A.y+(B.y-A.y)*f+(B.x-A.x)/d*off*Math.sin(f*3.14))});o.p.edges.forEach(e=>link(e,1))}
   const r=G.recommend(s,S.ok,S.rare,12);
   if(m===1){r.near[0].slice(0,9).forEach((n,q)=>{const w=G.why(n.i,s,S.ok)[0].via[0],t=q/9*6.283;if(s[0]>=G.N){put(n.i,170*Math.cos(t),170*Math.sin(t));if(w)link(w.e1)}else if(w){put(w.j,110*Math.cos(t),110*Math.sin(t));put(n.i,230*Math.cos(t),230*Math.sin(t));link(w.e1);link(w.e2)}})}
   relax(260);lv.fit();
-  let h='';if(m>1){all.sort((x,y)=>x.p.nodes.length-y.p.nodes.length);h+=`<h2>${all.length?'What connects them':'No connection found'}</h2>`;if(!all.length)h+='<p>Turn on more kinds of links above.</p>';
-    h+='<ul class="paths">'+all.map(o=>'<li>'+o.p.nodes.map((i,t)=>btn(i,i<G.N?'':'pp')).join(' → ')+` <small>${pl((o.p.nodes.filter(i=>i>=G.N).length),'person','people')}: ${o.p.nodes.map((i,t)=>i<G.N?'':[...new Set([t&&roles(o.p.edges[t-1]),t<o.p.edges.length&&roles(o.p.edges[t])].filter(Boolean).join(', ').split(', '))].join(', ')).filter(Boolean).join('; ')}</small></li>`).join('')+'</ul>';
+  let h='';if(m>1){all.sort((x,y)=>x.p.films-y.p.films);h+=`<h2>${all.length?'What connects them':'No connection found'}</h2>`;if(!all.length)h+='<p>Turn on more kinds of links above.</p>';
+    if(far){const n=far;h+=`<p>These two are further apart: the shortest way goes through ${n} films, so it is shown instead.</p>`}
+    let cur=-1;h+='<ul class="paths">'+all.map(o=>(o.p.films!==cur?`<li class="len">${thru(cur=o.p.films)}</li>`:'')+'<li>'+o.p.nodes.map((i,t)=>btn(i,i<G.N?'':'pp')).join(' → ')+` <small>${pl((o.p.nodes.filter(i=>i>=G.N).length),'person','people')}: ${o.p.nodes.map((i,t)=>i<G.N?'':[...new Set([t&&roles(o.p.edges[t-1]),t<o.p.edges.length&&roles(o.p.edges[t])].filter(Boolean).join(', ').split(', '))].join(', ')).filter(Boolean).join('; ')}</small></li>`).join('')+'</ul>';
     if(r.bridge.length)h+=`<h2>In between</h2><p class="dim" style="margin:4px 0">Closest to all of your picks at once</p><div class="recs">${r.bridge.map(n=>rec(n,why(n,1))).join('')}</div>`}
   s.forEach((i,q)=>{if(r.near[q].length)h+=`<h2>Near ${esc(name(G.node(i)))}</h2><div class="recs">${r.near[q].map(n=>rec(n,why(n))).join('')}</div>`});
   $('out').innerHTML=h}
@@ -128,7 +132,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!$('
 $('more').onclick=()=>{shown+=30;cat()};
 let ty;$('q').oninput=()=>{clearTimeout(ty);ty=setTimeout(()=>{const r=G.find($('q').value,9);$('sug').innerHTML=r.map(n=>`<button data-sg="${n.i}">${dot(n)}<span>${esc(name(n))} <small>${n.person?yrs(n):n.y+', '+KIND[n.k]+(n.o?', '+esc(n.o):'')}</small></span></button>`).join('')||'<p style="padding:0 12px">Not found. Try the original title.</p>';$('sug').hidden=!$('q').value.trim()},120)};
 $('q').onkeydown=e=>{const a=[...$('sug').querySelectorAll('button')],i=a.findIndex(b=>b.classList.contains('on'));if(e.key==='Enter'&&a.length)a[Math.max(0,i)].click();else if(e.key==='Escape')$('sug').hidden=true;else if(e.key[0]==='A'&&e.key.length>7&&a.length){e.preventDefault();a[i]?.classList.remove('on');const j=(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length;a[j].classList.add('on');a[j].scrollIntoView({block:'nearest'})}};
-$('extra').onchange=()=>{S.extra=+$('extra').value;run()};
+for(const id of['lo','hi']){$(id).oninput=()=>{const v=+$(id).value;S[id]=v;if(S.lo>S.hi)S[id==='lo'?'hi':'lo']=v;range()};$(id).onchange=()=>run()}
 $('rare').onchange=()=>{S.rare=+$('rare').value;run()};
 const FF={fq:'q',fk:'k',fw:'w',fg:'g',y1:'y1',y2:'y2',fr:'r'};
 function syncF(){for(const[i,k]of Object.entries(FF))$(i).value=S.f[k]??(i==='fr'?0:'');$('frv').textContent=S.f.r||0;$('gm').value=S.g}
