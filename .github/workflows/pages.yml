@@ -10,7 +10,7 @@ concurrency: pages
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 240
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -22,7 +22,20 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: node --test test/core.test.js
+      # Answers are kept for the week, so a failed run continues where it stopped.
+      - id: week
+        run: echo "key=wikidata-$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/wikidata
+          key: ${{ steps.week.outputs.key }}-${{ github.run_id }}
+          restore-keys: ${{ steps.week.outputs.key }}-
       - run: python -u pipeline/wikidata.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: data/wikidata
+          key: ${{ steps.week.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

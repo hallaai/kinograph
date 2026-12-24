@@ -12,7 +12,7 @@ from build import build, log
 
 ENDPOINT = "https://qlever.dev/api/wikidata"
 AGENT = "Kinograph/1.0 (https://github.com/hallaai/kinograph)"
-MIN_WIKIS, MAX_TITLES, BATCH = 7, 30000, 4000
+MIN_WIKIS, MAX_TITLES, BATCH = 7, 30000, 15000
 PREFIX = """PREFIX wd: <http://www.wikidata.org/entity/> PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX wikibase: <http://wikiba.se/ontology#>
 """
@@ -32,7 +32,7 @@ WHOLE = {"films": of_class("Q11424"), "series": of_class("Q5398426"),
          "episodes": f"SELECT ?e ?f ?d WHERE {{ {EPISODE} OPTIONAL {{ ?e wdt:P577 ?d }} }}"}
 for prop in ("P161", "P57", "P58"):
     WHOLE[f"episode_{prop}"] = f"SELECT ?e ?p WHERE {{ {EPISODE} ?e wdt:{prop} ?p }}"
-# ... and the rest ask about a few thousand known titles or people at a time.
+# ... and the rest ask about many known titles or people at a time.
 TITLES = {"titles": ("?f ?imdb ?n", "?f wdt:P345 ?imdb . ?f wikibase:sitelinks ?n"),
           "title_labels": ("?f ?l", f"?f rdfs:label ?l . {LANGS}"),
           "original": ("?f ?l", "?f wdt:P1476 ?l"),
@@ -60,20 +60,50 @@ SKIP = ("documentary|short film|talk show|reality|news program|game show|quiz|po
 
 
 def ask(name, query, tries=6):
-    """Run one query and return the header line and the rows as bytes."""
-    for attempt in range(tries):
+    """Run one query and return the header line and the rows as bytes.
+
+    The server grants each client a budget of query time per hour. When it is used up, the answer says
+    how long to wait, and this waits that long; such waits do not count as failures.
+    """
+    attempt, waited = 0, 0
+    while attempt < tries:
         try:
-            req = urllib.request.Request(ENDPOINT, urllib.parse.urlencode({"query": PREFIX + query}).encode(),
-                                         {"Accept": "text/tab-separated-values", "User-Agent": AGENT})
+            req = urllib.request.Request(ENDPOINT, (PREFIX + query).encode(),
+                                         {"Content-Type": "application/sparql-query",
+                                          "Accept": "text/tab-separated-values", "User-Agent": AGENT})
             body = urllib.request.urlopen(req, timeout=300).read()
             if body.startswith(b"?"):
                 head, _, rows = body.partition(b"\n")
                 return head, rows if rows.endswith(b"\n") or not rows else rows + b"\n"
             log(name, "unexpected answer:", body[:300])
         except Exception as e:
-            log(name, "failed:", e, e.read()[:300] if hasattr(e, "read") else "")
-        time.sleep(10 * (attempt + 1))
+            answer = e.read().decode(errors="replace")[:500] if hasattr(e, "read") else ""
+            retry = re.search(r"retry in (\d+)\s*s", answer)
+            if retry and waited < 2 * 3600:
+                pause = int(retry[1]) + 5
+                log(f"{name}: hourly budget used up, waiting {pause} s as the server asks")
+                time.sleep(pause)
+                waited += pause
+                continue
+            log(name, "failed:", e, answer[:300])
+        attempt += 1
+        time.sleep(10 * attempt)
     raise SystemExit(f"query '{name}' failed {tries} times, see the messages above")
+
+
+def ask_or_split(name, query):
+    """Ask; if a query over many ids keeps failing, ask about each half of them instead."""
+    ids = re.search(r"(?<=\{ )wd:Q\d+(?: wd:Q\d+)+(?= \})", query)
+    ids = ids[0].split() if ids else []
+    try:
+        return ask(name, query, 2 if len(ids) > 1000 else 6)
+    except SystemExit:
+        if len(ids) <= 1000:
+            raise
+    log(name, "splitting a batch of", len(ids))
+    half = len(ids) // 2
+    (head, a), (_, b) = [ask_or_split(name, query.replace(" ".join(ids), " ".join(part))) for part in (ids[:half], ids[half:])]
+    return head, a + b
 
 
 def save(raw, name, queries):
@@ -82,7 +112,7 @@ def save(raw, name, queries):
         return
     head, rows = b"", []
     for q in queries:
-        head, part = ask(name, q)
+        head, part = ask_or_split(name, q)
         rows.append(part)
         time.sleep(.5)
     rows = b"".join(rows)
@@ -106,7 +136,7 @@ def fetch(raw):
         save(raw, name, [q])
     found = pd.concat([table(raw, "films"), table(raw, "series")]).drop_duplicates("f")
     found = found.assign(n=found.n.astype(int)).sort_values(["n", "f"], ascending=[False, True])
-    titles = found.f.head(MAX_TITLES * 3 // 2).tolist()  # some of them are dropped later
+    titles = found.f.head(MAX_TITLES * 5 // 4).tolist()  # some of them are dropped later
     log(len(found), "titles found,", len(titles), "kept for the next queries")
     for name, queries in batches(titles, "?f", TITLES):
         save(raw, name, queries)
