@@ -10,11 +10,12 @@ import argparse, datetime, json, os, urllib.request
 import duckdb, igraph as ig, leidenalg as la, numpy as np, pandas as pd, scipy.sparse as sp, umap
 from sklearn.decomposition import TruncatedSVD
 from sklearn.preprocessing import normalize
+import schema
 
 SOURCE = "https://datasets.imdbws.com/"
 FILES = ["name.basics", "title.akas", "title.basics", "title.episode", "title.principals", "title.ratings"]
-ROLE_WEIGHT = dict(actor=1, director=1.2, writer=.8, composer=.6, cinematographer=.5, editor=.35, producer=.25)
-ROLE_LETTER = dict(actor="a", director="d", writer="w", composer="m", cinematographer="o", editor="e", producer="p")
+ROLE_WEIGHT = {n: r["weight"] for n, r in schema.PEOPLE.items()}
+ROLE_LETTER = {n: r["letter"] for n, r in schema.PEOPLE.items()}
 KIND = dict(movie="m", tvMovie="t", tvSeries="s", tvMiniSeries="i")
 SKIP_GENRES = "Talk-Show|News|Reality-TV|Game-Show|Documentary"
 
@@ -195,7 +196,7 @@ def layout(T, G, P):
     return np.round((xy - np.median(xy, 0)) * 100).astype(int)
 
 
-def build(T, E, names, episodes, ru, out, meta):
+def build(T, E, names, episodes, ru, out, meta, things=None):
     """Everything after loading, shared by the IMDb and Wikidata sources."""
     log(len(T), "titles,", len(E), "credits")
     G, people = edges(T, E, episodes)
@@ -266,7 +267,11 @@ def build(T, E, names, episodes, ru, out, meta):
     with open(f"{out}/worlds.json", "w") as f:
         json.dump(worlds, f, ensure_ascii=False, indent=1)
     with open(f"{out}/meta.json", "w") as f:
-        json.dump(dict(meta, titles=N, people=len(used), links=int(keep.sum())), f)
+        json.dump(dict(meta, titles=N, people=len(used), links=int(keep.sum()), things=0 if things is None else len(things),
+                       schema=schema.for_page(things is not None)), f)
+    if things is None:
+        things = pd.DataFrame(columns=["id", "k", "t", "r", "e"])
+    things.to_csv(f"{out}/things.csv", index=False)
     log("done:", out)
 
 

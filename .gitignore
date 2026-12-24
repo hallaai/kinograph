@@ -6,3 +6,4 @@ site/worlds.json
 __pycache__/
 .venv/
 site/meta.json
+site/things.csv

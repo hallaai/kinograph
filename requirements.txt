@@ -3,6 +3,7 @@ igraph
 leidenalg
 numpy
 pandas
+pyyaml
 scikit-learn
 scipy
 umap-learn

@@ -18,7 +18,7 @@ input[type=search],select,input[type=number]{width:100%;min-height:46px;backgrou
 input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
 small,.dim{color:var(--dim);font-size:14px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 a{color:var(--hot)}canvas{display:block;width:100%;touch-action:none;cursor:grab}
-.dot{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}.dot.p{background:none!important;border:2.5px solid var(--ink)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}.dot.x{background:var(--ink)!important;border-radius:2px;transform:rotate(45deg) scale(.85)}.dot.p{background:none!important;border:2.5px solid var(--ink)}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -49,6 +49,7 @@ nav{display:flex;gap:6px}nav button{flex:1 0 auto}
 #dual input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:26px;height:26px;margin-top:9px;border-radius:50%;background:var(--hot);border:3px solid var(--bg);cursor:grab}
 #dual input::-moz-range-thumb{pointer-events:auto;width:22px;height:22px;border-radius:50%;background:var(--hot);border:3px solid var(--bg);cursor:grab}
 .paths .len{border:0;padding:16px 0 4px;font:800 21px/1.1 "Sofia Sans Extra Condensed","Arial Narrow",sans-serif}
+.pl .grp{flex-basis:100%;margin-top:4px}.idea button{min-height:40px;padding:4px 11px;text-align:left}
 .pl button{min-height:40px;padding:0 11px}
 .paths{list-style:none;margin:10px 0 26px;padding:0}.paths li{padding:10px 0;border-top:1px solid var(--line);line-height:1.75}
 .paths button,.lk{border:0;background:none;padding:2px 0;min-height:0;font-weight:700;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
@@ -64,8 +65,8 @@ nav{display:flex;gap:6px}nav button{flex:1 0 auto}
 <div id="q-wrap"><input type="search" id="q" placeholder="Film, series or person" autocomplete="off" aria-label="Add a film, series or person"><div id="sug" hidden></div></div>
 <div id="seeds" class="row"></div><div id="pre" class="row" style="margin-bottom:12px"></div></div>
 <div class="stage"><canvas id="cv" aria-label="Graph of connections between your picks. The paths are listed as text below."></canvas><div class="zoom"><button data-z="1.4" aria-label="Zoom in">+</button><button data-z=".7" aria-label="Zoom out">−</button><button data-z="0" aria-label="Fit all">⤢</button></div></div>
-<div class="w"><small id="hint" style="display:block;padding-top:8px">Coloured discs are titles, rings are people. Bigger nodes weigh more. Tap a node to open it.</small>
-<div class="ctl"><div><span class="l">Films in between: <span id="exv"></span></span><div id="dual"><input type="range" id="lo" min="0" max="5" step="1" value="0" aria-label="From, number of films"><input type="range" id="hi" min="0" max="5" step="1" value="3" aria-label="To, number of films"></div><div class="ends"><small>shared person</small><small>through 5</small></div></div>
+<div class="w"><small id="hint" style="display:block;padding-top:8px">Coloured discs are titles, rings are people, diamonds are books, characters, themes and places. Bigger nodes weigh more. Tap a node to open it.</small>
+<div class="ctl"><div><span class="l">Films in between: <span id="exv"></span></span><div id="dual"><input type="range" id="lo" min="0" max="5" step="1" value="0" aria-label="From, number of films"><input type="range" id="hi" min="0" max="5" step="1" value="3" aria-label="To, number of films"></div><div class="ends"><small>direct link</small><small>through 5</small></div></div>
 <div><span class="l">Links to follow</span><div class="row pl" id="planes"></div></div>
 <div><label for="rare">Recommendations</label><input type="range" id="rare" min="0" max="1" step=".1" value=".5"><div class="ends"><small>well known</small><small>rare</small></div></div></div>
 <div id="out" aria-live="polite"></div></div></section>
@@ -82,7 +83,8 @@ nav{display:flex;gap:6px}nav button{flex:1 0 auto}
 <div class="w" id="filters" hidden><details id="fd"><summary>Filters and search</summary><div class="ctl" id="flt">
 <div><label for="fq">Search</label><input type="search" id="fq" placeholder="Title or name"></div>
 <div class="tf"><label for="fk">Type</label><select id="fk"><option value="">Films and series</option><option value="mt">Films only</option><option value="si">Series only</option></select></div>
-<div><label for="fw">World of cinema</label><select id="fw"></select></div>
+<div id="fxw" hidden><label for="fx">Kind</label><select id="fx"></select></div>
+<div id="fww"><label for="fw">World of cinema</label><select id="fw"></select></div>
 <div class="tf"><label for="fg">Genre</label><select id="fg"></select></div>
 <div class="tf"><label for="y1">Years</label><div class="two"><input type="number" id="y1" placeholder="from 1895" aria-label="From year"><input type="number" id="y2" placeholder="to 2026" aria-label="To year"></div></div>
 <div class="tf" data-src="imdb"><label for="fr">IMDb rating from <span id="frv">0</span></label><input type="range" id="fr" min="0" max="9" step=".5" value="0"></div>
@@ -100,6 +102,7 @@ dialog{background:var(--up);color:var(--ink);border:1px solid var(--line);border
 <section id="about"><div class="w"><h2>How weight works</h2>
 <p>A person’s strength comes from their best work, and each of those titles in turn gets its weight from the people in it. The calculation goes round until the numbers settle, as in PageRank. A title never counts towards the strength of a person who is voting for it, so no film can lift itself.</p>
 <p>A guest in one episode passes on about half of their strength, a lead passes on all of it. Voice work counts for less; otherwise anime dubbing casts fill the whole top. National cinemas that draw less attention get a correction.</p>
+<p data-src="wikidata" hidden>Diamonds are what films share besides people: the book or play behind them, a character, a theme, and, if you switch them on, franchises, places, studios and awards. They open new paths and recommendations but do not change the weight of a title. A thing shared by few titles counts for more than one shared by hundreds.</p>
 <p>“Before fame” means the actor appeared here earlier than in their first notable part. It is an estimate from the data, not a biography.</p>
 <p class="dim">The graph found the worlds of cinema by itself from shared people; only their names were added by hand. The data holds credited people only, so true uncredited extras are missing. Cards list the weightiest credits.</p>
 <p class="dim" data-src="imdb">Films and series with 5,000+ votes (2,500+ when the original title is foreign), without documentaries and talk shows. Information courtesy of IMDb (<a href="https://www.imdb.com">imdb.com</a>). Used with permission. For personal, non-commercial use.</p>

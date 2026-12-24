@@ -1,0 +1,99 @@
+# The ontology of Kinograph: which kinds of nodes exist and how they may be linked.
+# entity_types and relation_types follow the layout of github.com/gogoymh/ontology-anything,
+# so the same types can later guide extraction from text. The kinograph section at the end says
+# where each relation comes from and how much it counts.
+
+entity_types:
+  - name: Title
+    description: A film, TV film, series or mini-series
+    iri: https://schema.org/CreativeWork
+    same_as: [http://www.wikidata.org/entity/Q11424, http://www.wikidata.org/entity/Q5398426]
+    properties:
+      name: { type: string, required: true }
+      year: { type: integer, required: true }
+    keys: [name, year]
+  - name: Person
+    description: Someone credited in a title
+    iri: https://schema.org/Person
+    same_as: [http://www.wikidata.org/entity/Q5]
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Source
+    description: A book, play, comic, game or earlier film that a title is based on or inspired by
+    iri: https://schema.org/CreativeWork
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Character
+    description: A character who appears in several titles
+    iri: http://www.wikidata.org/entity/Q95074
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Theme
+    description: A main subject or an artistic movement
+    iri: https://schema.org/DefinedTerm
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Franchise
+    description: A film series or a media franchise
+    iri: https://schema.org/CreativeWorkSeries
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Place
+    description: Where a story is set or where it was filmed
+    iri: https://schema.org/Place
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Studio
+    description: A production company
+    iri: https://schema.org/Organization
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+  - name: Award
+    description: An award that a title has received
+    iri: http://www.wikidata.org/entity/Q618779
+    properties:
+      name: { type: string, required: true }
+    keys: [name]
+
+relation_types:
+  - { name: ACTOR, source: Title, target: Person }
+  - { name: DIRECTOR, source: Title, target: Person }
+  - { name: WRITER, source: Title, target: Person }
+  - { name: COMPOSER, source: Title, target: Person }
+  - { name: CINEMATOGRAPHER, source: Title, target: Person }
+  - { name: EDITOR, source: Title, target: Person }
+  - { name: PRODUCER, source: Title, target: Person }
+  - { name: BASED_ON, source: Title, target: Source }
+  - { name: HAS_CHARACTER, source: Title, target: Character }
+  - { name: ABOUT, source: Title, target: Theme }
+  - { name: PART_OF, source: Title, target: Franchise }
+  - { name: SET_IN, source: Title, target: Place }
+  - { name: FILMED_IN, source: Title, target: Place }
+  - { name: MADE_BY, source: Title, target: Studio }
+  - { name: WON, source: Title, target: Award }
+
+# letter: how the relation is written in the data files. wikidata: the properties it is read from.
+# weight: how much one such link counts. switch: the button on the page. default: whether it starts pressed.
+kinograph:
+  ACTOR:           { letter: a, wikidata: [P161, P725], weight: 1, label: actor, switch: Actors, default: true }
+  DIRECTOR:        { letter: d, wikidata: [P57], weight: 1.2, label: director, switch: Directors, default: true }
+  WRITER:          { letter: w, wikidata: [P58, P170], weight: .8, label: writer, switch: Writers, default: true }
+  COMPOSER:        { letter: m, wikidata: [P86], weight: .6, label: composer, switch: Composers, default: true }
+  CINEMATOGRAPHER: { letter: o, wikidata: [P344], weight: .5, label: cinematographer, switch: Cinematographers, default: true }
+  EDITOR:          { letter: e, wikidata: [P1040], weight: .35, label: editor, switch: Editors, default: true }
+  PRODUCER:        { letter: p, wikidata: [P162], weight: .25, label: producer, switch: Producers, default: true }
+  BASED_ON:        { letter: b, wikidata: [P144, P941], weight: .9, label: based on, switch: Sources, default: true }
+  HAS_CHARACTER:   { letter: h, wikidata: [P674], weight: .7, label: character, switch: Characters, default: true }
+  ABOUT:           { letter: t, wikidata: [P921, P135], weight: .6, label: theme, switch: Themes, default: true }
+  PART_OF:         { letter: f, wikidata: [P179, P8345], weight: .5, label: part of, switch: Franchises, default: false }
+  SET_IN:          { letter: l, wikidata: [P840], weight: .4, label: set in, switch: Set in, default: false }
+  FILMED_IN:       { letter: n, wikidata: [P915], weight: .3, label: filmed in, switch: Filmed in, default: false }
+  MADE_BY:         { letter: s, wikidata: [P272], weight: .3, label: studio, switch: Studios, default: false }
+  WON:             { letter: g, wikidata: [P166], weight: .3, label: award, switch: Awards, default: false }

@@ -1,6 +1,7 @@
 // node --test test/core.test.js     (uses a tiny invented graph, no IMDb data needed)
 const test=require('node:test'),assert=require('node:assert');
-const {Graph,sound}=require('../site/core.js');
+const {Graph,REL,sound}=require('../site/core.js');
+Object.assign(REL,{b:{kind:'Source',label:'based on',weight:.9},l:{kind:'Place',label:'set in',weight:.4}});
 const T=`id,t,o,r,k,y,ye,g,rt,v,c,S,n,st,fu,mx,my,e
 1,"Harbour, North",,,m,1980,,Drama,8.0,90000,0,3,8,1,0,0,0,0a9 1d9
 2,The Long Stair,,Лестница,m,1990,,Drama,7.5,50000,0,5,8,1,0,9,9,1dw9 2a9
@@ -26,3 +27,7 @@ test('a longer path is found when asked for',()=>{
   const h=new Graph(head+[row(1,5,'0a9 39a9'),row(2,9,'0a9 1a9'),row(3,5,'1a9 39a9')].join('\n'),people);
   assert.equal(h.paths(0,2,all,0,0)[0].nodes.length,3);assert.deepEqual(h.paths(0,2,all,0,1).map(p=>p.films),[0,1]);const p=h.paths(0,2,all,1,1)[0].nodes;assert.equal(p.length,5);assert.equal(new Set(p).size,5)});
 test('says how far apart two titles are when the range is too short',()=>{const r=g.paths(0,2,all,0,0);assert.equal(r.near,1);assert.equal(r[0].films,1)});
+test('things link titles that share no person',()=>{
+  const X='id,k,t,r,e\n77,b,The Old Tale,Старая сказка,0b 3b\n78,l,Port Town,,0l 1l 2l 3l',h=new Graph(T,P,X),on={...all,b:1};
+  assert.equal(h.paths(0,3,all).length,0);const p=h.paths(0,3,on,0,0)[0];assert.equal(h.node(p.nodes[1]).t,'The Old Tale');
+  assert.equal(h.find('старая сказка')[0].id,77);assert.ok(h.X[0].cost<h.X[1].cost);assert.equal(h.recommend([0],on).near[0].some(n=>n.t==='Island'),true)});

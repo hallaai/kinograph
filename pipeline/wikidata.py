@@ -8,6 +8,7 @@ article about the title, and quality is hinted at by awards and nominations.
 """
 import argparse, datetime, gzip, os, re, time, urllib.parse, urllib.request
 import numpy as np, pandas as pd
+import schema
 from build import build, log
 
 ENDPOINT = "https://qlever.dev/api/wikidata"
@@ -16,8 +17,9 @@ MIN_WIKIS, MAX_TITLES, BATCH = 7, 30000, 15000
 PREFIX = """PREFIX wd: <http://www.wikidata.org/entity/> PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX wikibase: <http://wikiba.se/ontology#>
 """
-ROLES = dict(P161="actor", P725="actor", P57="director", P58="writer", P170="writer", P86="composer",
-             P344="cinematographer", P1040="editor", P162="producer")
+ROLES = {prop: role for role, r in schema.PEOPLE.items() for prop in r["wikidata"]}
+LINKS = {prop: r for r in schema.THINGS.values() for prop in r["wikidata"]}
+MAX_LINKS = 300  # a thing that links more titles than this says little about any of them
 LANGS = 'FILTER(LANG(?l) = "en" || LANG(?l) = "mul" || LANG(?l) = "ru")'
 EPISODE = "?e wdt:P31/wdt:P279* wd:Q21191270 . ?e wdt:P179 ?f ."
 
@@ -43,6 +45,10 @@ TITLES = {"titles": ("?f ?imdb ?n", "?f wdt:P345 ?imdb . ?f wikibase:sitelinks ?
           "nominations": ("?f ?a", "?f wdt:P1411 ?a")}
 for prop in ROLES:
     TITLES[f"credit_{prop}"] = ("?f ?p", f"?f wdt:{prop} ?p")
+for prop in LINKS:
+    if prop != "P166":  # awards are already there
+        TITLES[f"link_{prop}"] = ("?f ?a", f"?f wdt:{prop} ?a")
+THINGS = {"thing_labels": ("?a ?l", f"?a rdfs:label ?l . {LANGS}")}
 PEOPLE = {"people": ("?p ?imdb", "?p wdt:P345 ?imdb"),
           "people_labels": ("?p ?l", f"?p rdfs:label ?l . {LANGS}"),
           "born": ("?p ?d", "?p wdt:P569 ?d"),
@@ -149,6 +155,39 @@ def fetch(raw):
     log(len(people), "people link at least two titles")
     for name, queries in batches(people, "?p", PEOPLE):
         save(raw, name, queries)
+    things = sorted(thing_links(raw, set(titles)).a.unique())
+    log(len(things), "things link at least two titles")
+    for name, queries in batches(things, "?a", THINGS):
+        save(raw, name, queries)
+
+
+def thing_links(raw, titles):
+    """Every (title, thing, relation letter), without things that link one title or far too many."""
+    X = pd.concat([table(raw, "awards" if p == "P166" else f"link_{p}")[["f", "a"]].assign(c=r["letter"], w=r["weight"])
+                   for p, r in LINKS.items()]).drop_duplicates(["f", "a", "c"])
+    X = X[X.f.isin(titles) & X.a.str.fullmatch(r"Q\d+")]
+    # a film that others are based on belongs to its own group of remakes
+    b = schema.THINGS["BASED_ON"]["letter"]
+    own = X[X.a.isin(titles) & (X.c == b)].drop_duplicates("a")
+    X = pd.concat([own.assign(f=own.a, c=b + "z"), X])  # z marks the original itself.drop_duplicates(["f", "a", "c"])
+    n = X.groupby("a").f.nunique()
+    return X[X.a.map(n).between(2, MAX_LINKS)]
+
+
+def things_table(raw, T):
+    """One row per thing, with the positions of its titles."""
+    X = thing_links(raw, set(T.f))
+    en, ru = labels(raw, "thing_labels", "a")
+    X = X[X.a.isin(en.index)].assign(i=lambda d: d.f.map({f: i for i, f in enumerate(T.f)}))
+    main = X.assign(c=X.c.str[0]).groupby(["a", "c"]).agg(n=("f", "size"), w=("w", "first")).reset_index()
+    main = main.sort_values(["n", "w"], ascending=False).drop_duplicates("a").set_index("a").c  # its most common relation
+    edges = X.groupby(["a", "i"]).c.agg(lambda c: "".join(sorted(c))).reset_index()
+    e = (edges.i.astype(str) + edges.c).groupby(edges.a).agg(" ".join)
+    D = pd.DataFrame(dict(id=e.index.str[1:].astype(int), k=main.reindex(e.index).values, t=en.reindex(e.index).values,
+                          r=ru.reindex(e.index).fillna("").values, e=e.values))
+    D.loc[D.r == D.t, "r"] = ""
+    log(len(D), "things:", ", ".join(f"{k} {n}" for k, n in D.k.value_counts().items()))
+    return D
 
 
 def table(raw, name):
@@ -221,7 +260,7 @@ def load(raw):
     E = E[E.n.isin(set(names.n))].sort_values(["t", "n", "cat"]).reset_index(drop=True)
     russian = pd.Series(T.f.map(ru).values, index=T.imdb).dropna()
     T = T.assign(tconst=T.imdb, r=0., y=T.y.astype(int), quality=.55 + .45 * np.clip(np.log1p(T.honours) / np.log(16), 0, 1))
-    return T[["tconst", "tt", "pt", "ot", "y", "ye", "g", "r", "v", "quality"]], E, names, ep.f.map(tt).value_counts(), russian
+    return T[["f", "tconst", "tt", "pt", "ot", "y", "ye", "g", "r", "v", "quality"]], E, names, ep.f.map(tt).value_counts(), russian
 
 
 if __name__ == "__main__":
@@ -230,4 +269,6 @@ if __name__ == "__main__":
     a.add_argument("--out", default="site")
     a = a.parse_args()
     fetch(a.raw)
-    build(*load(a.raw), a.out, dict(source="wikidata", built=datetime.date.today().isoformat()))
+    T, *rest = load(a.raw)
+    things = things_table(a.raw, T)
+    build(T, *rest, a.out, dict(source="wikidata", built=datetime.date.today().isoformat()), things)
