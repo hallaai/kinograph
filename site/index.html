@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Kinograph</title>
+<meta name="claude:search" content="Kinograph: an interactive graph of films, series, actors, directors, writers and composers from around the world. Pick a few titles to see the paths between them and get recommendations along those links, browse a map of world cinema, or filter the catalogue by node weight. Dark page; movie graph, six degrees, movie recommender.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@600;800&family=Sofia+Sans:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1d1220;--up:#2b1c30;--line:#4b3553;--ink:#f6eee4;--dim:#bfaebf;--hot:#ffb3c4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Sofia Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Sofia Sans Extra Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:30px}h3{font-size:23px}
+.w{max-width:1240px;margin:auto;padding:0 16px}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:var(--up);border-radius:10px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--dim)}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button[aria-pressed=true],button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+input[type=search],select,input[type=number]{width:100%;min-height:46px;background:var(--up);border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
+small,.dim{color:var(--dim);font-size:14px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+a{color:var(--hot)}canvas{display:block;width:100%;touch-action:none;cursor:grab}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}.dot.p{background:none!important;border:2.5px solid var(--ink)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header.w{padding-block:18px 14px}header .row{justify-content:space-between}h1{font-size:44px}
+nav{display:flex;gap:6px}nav button{flex:1 0 auto}
+#load{padding:60px 0;max-width:460px}#load i{display:block;height:8px;background:var(--up);border-radius:4px;margin-top:12px}#load b{display:block;height:8px;width:0;background:var(--hot);border-radius:4px}
+@media(max-width:640px){nav{width:100%}header.w{padding-block:12px}}
+</style>
+<header class="w"><div class="row"><div><h1>Kinograph</h1></div>
+<nav role="tablist" aria-label="Sections"><button role="tab" id="t-links" data-tab="links">Connect</button><button role="tab" id="t-map" data-tab="map">Map</button><button role="tab" id="t-list" data-tab="list">Catalogue</button></nav></div></header>
+<div id="load" class="w"><span id="loadt">Loading the graph of world cinema…</span><i><b id="bar"></b></i></div>
+
+<style>
+#pre{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#pre>*{flex:none}#q-wrap{position:relative;max-width:620px}#sug{position:absolute;z-index:9;left:0;right:0;top:50px;background:var(--up);border:1px solid var(--line);border-radius:10px;max-height:340px;overflow:auto;box-shadow:0 12px 30px #0009}
+#sug button{display:flex;width:100%;gap:10px;align-items:center;text-align:left;border:0;border-radius:0;background:none;padding:8px 12px}#sug button:hover,#sug button.on{background:var(--line)}
+#seeds{margin:10px 0}#seeds span{display:inline-flex;align-items:center;background:var(--ink);color:var(--bg);border-radius:10px;font-weight:700;padding-left:12px}#seeds span button{border:0;background:none;color:inherit;width:44px;padding:0;font-size:20px}
+#seeds .nm{width:auto;font-size:16px;font-weight:700;min-height:44px}
+.stage{background:#150c18;border-block:1px solid var(--line);position:relative}
+#cv{height:min(68vh,620px)}#mv{height:min(72vh,720px)}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}.zoom button{width:44px;padding:0;font-size:20px}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px 28px;padding:16px 0}
+.ctl label,.ctl .l{display:block;font-weight:600;margin-bottom:4px}.ends{display:flex;justify-content:space-between}
+.pl button{min-height:40px;padding:0 11px}
+.paths{list-style:none;margin:10px 0 26px;padding:0}.paths li{padding:10px 0;border-top:1px solid var(--line);line-height:1.75}
+.paths button,.lk{border:0;background:none;padding:2px 0;min-height:0;font-weight:700;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.paths .pp{font-weight:400;color:var(--hot)}
+.recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:0 28px;margin:8px 0 28px}
+.rec{display:flex;gap:12px;border-top:1px solid var(--line);padding:11px 0;width:100%;text-align:left;border-radius:0;border-width:1px 0 0;background:none;align-items:flex-start}
+.rec b{display:block;line-height:1.25;font-size:17px}.rec .dot{margin-top:5px}.rec>span:nth-child(2){flex:1}.rec em{font-style:normal;color:var(--hot);font-size:14px;display:block;line-height:1.35;margin-top:2px}
+.rec .n{font:800 25px/1 "Sofia Sans Extra Condensed",sans-serif;text-align:right}.rec .n small{display:block;font:400 13px/1.2 "Sofia Sans",sans-serif}
+</style>
+<main hidden id="app">
+<section id="links"><div class="w">
+<p style="margin:0 0 8px;max-width:65ch">Name a few films, series or people. The graph finds what connects them and recommends titles along those links.</p>
+<div id="q-wrap"><input type="search" id="q" placeholder="Film, series or person" autocomplete="off" aria-label="Add a film, series or person"><div id="sug" hidden></div></div>
+<div id="seeds" class="row"></div><div id="pre" class="row" style="margin-bottom:12px"></div></div>
+<div class="stage"><canvas id="cv" aria-label="Graph of connections between your picks. The paths are listed as text below."></canvas><div class="zoom"><button data-z="1.4" aria-label="Zoom in">+</button><button data-z=".7" aria-label="Zoom out">−</button><button data-z="0" aria-label="Fit all">⤢</button></div></div>
+<div class="w"><small id="hint" style="display:block;padding-top:8px">Coloured discs are titles, rings are people. Bigger nodes weigh more. Tap a node to open it.</small>
+<div class="ctl"><div><span class="l">Path style</span><div class="row"><button id="m-short" data-mode="short">Shortest</button><button id="m-strong" data-mode="strong">Through strong nodes</button></div></div>
+<div><span class="l">Links to follow</span><div class="row pl" id="planes"></div></div>
+<div><label for="rare">Recommendations</label><input type="range" id="rare" min="0" max="1" step=".1" value=".5"><div class="ends"><small>well known</small><small>rare</small></div></div></div>
+<div id="out" aria-live="polite"></div></div></section>
+
+<section id="map" hidden><div class="stage"><canvas id="mv" aria-label="Map: every dot is a film or series, neighbours share people"></canvas><div class="zoom"><button data-z="1.6" aria-label="Zoom in">+</button><button data-z=".6" aria-label="Zoom out">−</button><button data-z="0" aria-label="Fit all">⤢</button></div></div>
+<div class="w"><p id="mapnote" style="max-width:68ch"></p></div></section>
+
+<style>
+#filters summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:700}#flt{padding:6px 0 14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}#flt .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sorts{margin:6px 0 12px}#cnt{display:block;margin:6px 0}
+</style>
+<section id="list" hidden><div class="w"><h2 id="lh">Catalogue</h2><p id="lp" style="margin:6px 0 10px;max-width:68ch"></p>
+<div class="row sorts" id="sorts"></div></div></section>
+<div class="w" id="filters" hidden><details id="fd"><summary>Filters and search</summary><div class="ctl" id="flt">
+<div><label for="fq">Search</label><input type="search" id="fq" placeholder="Title or name"></div>
+<div class="tf"><label for="fk">Type</label><select id="fk"><option value="">Films and series</option><option value="mt">Films only</option><option value="si">Series only</option></select></div>
+<div><label for="fw">World of cinema</label><select id="fw"></select></div>
+<div class="tf"><label for="fg">Genre</label><select id="fg"></select></div>
+<div class="tf"><label for="y1">Years</label><div class="two"><input type="number" id="y1" placeholder="from 1895" aria-label="From year"><input type="number" id="y2" placeholder="to 2026" aria-label="To year"></div></div>
+<div class="tf"><label for="fr">IMDb rating from <span id="frv">0</span></label><input type="range" id="fr" min="0" max="9" step=".5" value="0"></div>
+<div class="tf"><label for="gm">What gives weight</label><input type="range" id="gm" min="0" max="1" step=".25" value=".25"><div class="ends"><small>number of stars</small><small>their concentration</small></div></div></div></details></div>
+<section id="res" hidden><div class="w"><small id="cnt"></small><div class="recs" id="items"></div><button id="more">Show more</button></div></section>
+<style>
+#about{border-top:1px solid var(--line);margin-top:36px;padding:26px 0 60px}#about p{max-width:70ch}
+dialog{background:var(--up);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px;width:min(560px,100vw);max-height:86vh;overflow:auto}dialog::backdrop{background:#0008}
+@media(max-width:640px){dialog{margin:auto 0 0;max-width:100vw;border-radius:16px 16px 0 0}}
+.top{display:flex;gap:10px;justify-content:space-between}.top button{align-self:flex-start;width:44px;padding:0;font-size:22px;flex:none}
+.bars{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;margin:14px 0}.bars i{height:10px;background:var(--bg);border-radius:4px}.bars i b{display:block;height:10px;border-radius:4px;background:var(--hot)}.bars i.v b{background:var(--dim)}
+.ppl{list-style:none;padding:0;margin:8px 0}.ppl li{border-top:1px solid var(--line)}.ppl button{display:flex;width:100%;gap:10px;align-items:center;border:0;background:none;padding:6px 0;text-align:left}.ppl button>span:nth-child(2){flex:1;line-height:1.3}.tag{color:var(--hot);font-size:14px}
+</style>
+<dialog id="dlg"></dialog>
+<section id="about"><div class="w"><h2>How weight works</h2>
+<p>A person’s strength comes from their best work, and each of those titles in turn gets its weight from the people in it. The calculation goes round until the numbers settle, as in PageRank. A title never counts towards the strength of a person who is voting for it, so no film can lift itself.</p>
+<p>A guest in one episode passes on about half of their strength, a lead passes on all of it. Voice work counts for less; otherwise anime dubbing casts fill the whole top. National cinemas that draw fewer IMDb votes get a correction.</p>
+<p>“Before fame” means the actor appeared here earlier than in their first notable part. It is an estimate from the data, not a biography.</p>
+<p class="dim">The graph found the worlds of cinema by itself from shared people; only their names were added by hand. The data holds credited people only, so true uncredited extras are missing. Included: films and series with 5,000+ votes (2,500+ when the original title is foreign), without documentaries and talk shows. Cards list the weightiest credits.</p>
+<p class="dim">Information courtesy of IMDb (<a href="https://www.imdb.com">imdb.com</a>). Used with permission. For personal, non-commercial use.</p></div></section>
+</main>
+<script src="core.js"></script><script src="app.js"></script></body></html>
