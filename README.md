@@ -31,7 +31,7 @@ You need Python 3.10+, about 8 GB of memory and 5 GB of disk. The build takes a 
 
 ```sh
 pip install -r requirements.txt
-python pipeline/build.py          # downloads the IMDb files, writes site/*.csv
+python pipeline/build.py          # downloads the IMDb files, writes the data files into site/
 python -m http.server -d site     # open http://localhost:8000
 ```
 
@@ -42,7 +42,7 @@ Tests use a tiny invented graph and need no data: `node --test test/core.test.js
 1. **Links.** Each credit gets a weight: a lead counts 1, a guest in one episode much less. Voice work is discounted.
 2. **Strength.** A title's score comes from its people; a person's score comes from their ten best *other* titles. Leaving the title itself out stops a film from lifting itself. The loop repeats until it settles.
 3. **Worlds.** Leiden community detection finds clusters of shared people. Cinemas with fewer IMDb votes are rescaled so they are not weak by default.
-4. **Paths.** Dijkstra finds several routes that share no nodes, either the shortest or through strong nodes.
+4. **Paths.** Several routes that share no nodes. A slider sets how many films longer than the shortest way they may be; within that length the search takes the heaviest nodes. Columbo to Twin Peaks runs through *The West Wing* at the shortest, and through Spielberg, *Catch Me If You Can* and DiCaprio with one film more.
 5. **Recommendations.** A random walk with restart runs from every pick. Titles close to *all* picks come first, with an adjustable penalty for fame.
 
 `pipeline/build.py` does steps 1–3. `site/core.js` does the rest in the browser, with no server and no dependencies.
@@ -55,14 +55,25 @@ Tests use a tiny invented graph and need no data: `node --test test/core.test.js
 
 ## Data
 
-This repository contains **no IMDb data**. The build script downloads the [IMDb non-commercial datasets](https://developer.imdb.com/non-commercial-datasets/) to your machine. IMDb allows personal, non-commercial use and does not allow republishing the data as an online database, so do not host the built files publicly. Commercial use needs a separate licence from IMDb.
+There are two sources, and the repository contains data from neither.
+
+| | IMDb | Wikidata |
+|---|---|---|
+| Build | `python pipeline/build.py` | `python pipeline/wikidata.py` |
+| Fame and quality | votes and ratings | Wikipedia languages and awards |
+| Guest roles in episodes | detailed | patchy |
+| May be hosted publicly | **no** | yes, CC0 |
+
+IMDb allows personal, non-commercial use of its [datasets](https://developer.imdb.com/non-commercial-datasets/) and does not allow republishing them as an online database. Commercial use needs a separate licence from IMDb. The figures and screenshots above come from the IMDb build.
 
 Information courtesy of IMDb (https://www.imdb.com). Used with permission.
+
+### Publish a demo
+
+Set **Settings → Pages → Source** to *GitHub Actions*, then run **Actions → Publish the public demo**. It builds from Wikidata only.
 
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE). You may read, run, change and share the code for any noncommercial purpose. This is source-available, not open source.
 
 **Commercial use needs a separate licence.** If you work on recommendations at a streaming service and want to use this, open an issue.
-
-Built with Claude.

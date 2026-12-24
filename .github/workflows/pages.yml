@@ -1,0 +1,30 @@
+name: Publish the public demo
+# Run by hand from the Actions tab. Builds the graph from Wikidata (CC0) and publishes site/ to GitHub Pages.
+# Needs Settings > Pages > Source: GitHub Actions. It cannot write to the repository.
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: node --test test/core.test.js
+      - run: python -u pipeline/wikidata.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -6,12 +6,13 @@ const PL={a:'Actors',d:'Directors',w:'Writers',m:'Composers',o:'Cinematographers
 const KIND={m:'film',t:'TV film',s:'series',i:'mini-series'};
 const PRE=[['Columbo + Twin Peaks',[1466074,98936]],['Dead Man + Parasite',[112817,6751668]],['Amélie + Oldboy',[211915,364569]],['Columbo + Stalker',[1466074,79944]]];
 const SORT={W:['Weight','How many strong people met in one title. The slider decides whether their number or their concentration matters more.'],h:['Hidden hubs','Many strong people, few viewers: the gap between node weight and fame.'],fu:['Star nurseries','Where future stars appeared before they were famous.'],rt:['Rating','Plain IMDb rating, for comparison.'],P:['People','People by strength: the sum of their best work.']};
-let G,S={tab:'links',seeds:[],mode:'short',ok:{a:1,d:1,w:1,m:1,o:1,e:1,p:1},rare:.5,g:.25,sort:'W',f:{}},shown=30;
+let META={source:'imdb'},wiki=false;
+let G,S={tab:'links',seeds:[],extra:1,ok:{a:1,d:1,w:1,m:1,o:1,e:1,p:1},rare:.5,g:.25,sort:'W',f:{}},shown=30;
 const name=n=>n.t,col=n=>COL[(WORLDS[n.c]||WORLDS[-1])[1]],dot=n=>`<i class="dot ${n.person?'p':''}" style="background:${col(n)}"></i>`;
 const roles=e=>[...G.rl[e]].map(c=>ROLE[c]).join(', ');
 const yrs=n=>n.person?[n.b,n.d].some(x=>x)?`${n.b||'?'}–${n.d||''}`:'':n.y+(n.k==='s'?'–'+(n.ye||''):'');
 const pl=(n,one,many=one+'s')=>n+' '+(n===1?one:many);
-const save=()=>{try{localStorage.setItem('kinograph',JSON.stringify({seeds:S.seeds.map(i=>[i<G.N?'t':'p',G.node(i).id]),mode:S.mode,ok:S.ok,rare:S.rare}))}catch(e){}};
+const save=()=>{try{localStorage.setItem('kinograph',JSON.stringify({seeds:S.seeds.map(i=>[i<G.N?'t':'p',G.node(i).id]),extra:S.extra,ok:S.ok,rare:S.rare}))}catch(e){}};
 const pack=()=>({...S,seeds:S.seeds.map(i=>[i<G.N?'t':'p',G.node(i).id])});
 const byId=([k,id])=>{const a=k==='t'?G.T:G.P,n=a.find(x=>x.id===id);return n&&n.i};
 
@@ -60,19 +61,19 @@ const closeUp=()=>{for(const i of L.n.keys())for(const x of G.edges(i,S.ok))if(i
 
 /* ---------- Connect tab ---------- */
 const btn=(i,c='')=>`<button class="${c}" data-n="${i}">${esc(name(G.node(i)))}</button>`;
-function rec(n,extra){return`<button class="rec" data-n="${n.i}">${dot(n)}<span><b>${esc(name(n))}</b><small>${n.person?yrs(n):`${yrs(n)}, ${KIND[n.k]}${n.g.length?', '+n.g.slice(0,2).map(g=>g.toLowerCase()).join(', '):''}`}</small>${extra?`<em>${extra}</em>`:''}</span><span class="n">${n.person?Math.round(n.W):n.rt.toFixed(1)}<small>${n.person?'weight':'weight '+Math.round(n.W)}</small></span></button>`}
+function rec(n,extra){return`<button class="rec" data-n="${n.i}">${dot(n)}<span><b>${esc(name(n))}</b><small>${n.person?yrs(n):`${yrs(n)}, ${KIND[n.k]}${n.g.length?', '+n.g.slice(0,2).map(g=>g.toLowerCase()).join(', '):''}`}</small>${extra?`<em>${extra}</em>`:''}</span><span class="n">${n.person||wiki?Math.round(n.W):n.rt.toFixed(1)}<small>${n.person||wiki?'weight':'weight '+Math.round(n.W)}</small></span></button>`}
 function why(n,deep){const q=i=>'“'+esc(name(G.node(i)))+'”',W=G.why(n.i,S.seeds,S.ok);return W.map(w=>{
   if(w.via.length)return w.via.slice(0,2).map(v=>esc(G.node(v.j).t)+(S.seeds.length>1?'':', '+roles(v.e1))).join(' and ')+(S.seeds.length>1?' → '+q(w.s):'');
   if(!deep)return'';const v=G.via(n.i,w.s,S.ok);return v?`${esc(G.node(v.p).t)} → ${q(v.t)} → ${v.q===w.s?'':esc(G.node(v.q).t)+' → '}${q(w.s)}`:''}).filter(Boolean).join('<br>')}
 let job=0;
 function run(){save();$('seeds').innerHTML=S.seeds.map(i=>`<span><button class="nm" data-n="${i}">${esc(name(G.node(i)))}${i<G.N?', '+G.node(i).y:''}</button><button data-rm="${i}" aria-label="Remove ${esc(name(G.node(i)))}">×</button></span>`).join('');
-  $('m-short').ariaPressed=S.mode==='short';$('m-strong').ariaPressed=S.mode==='strong';$('planes').querySelectorAll('button').forEach(b=>b.ariaPressed=!!S.ok[b.dataset.p]);$('rare').value=S.rare;
+  $('extra').value=S.extra;$('exv').textContent=S.extra?`shortest + ${pl(S.extra,'film')}`:'shortest';$('planes').querySelectorAll('button').forEach(b=>b.ariaPressed=!!S.ok[b.dataset.p]);$('rare').value=S.rare;
   $('out').innerHTML='<p>Looking for connections…</p>';clearTimeout(job);job=setTimeout(calc,30)}
 function calc(){const s=S.seeds,m=s.length;L={n:new Map(),e:new Map()};if(!m){$('out').innerHTML='';lv.redraw();return}
-  lv.size();const tall=lv.h>lv.w,R=m<3?230:300;
+  lv.size();const tall=lv.h>lv.w,R=(m<3?230:300)*(1+.22*S.extra);
   s.forEach((i,q)=>{const t=q/m*6.283-1.57;m===1?put(i,0,0,1):m===2?put(i,tall?0:(q?R*1.35:-R*1.35),tall?(q?R:-R):0,1):put(i,R*Math.cos(t),R*Math.sin(t),1)});
   let pairs=[];for(let i=0;i<m;i++)for(let j=i+1;j<m;j++)pairs.push([s[i],s[j]]);const k=m===2?4:m===3?2:1;
-  let all=[];for(const[a,b]of pairs)for(const p of G.paths(a,b,S.ok,S.mode,k))all.push({a,b,p});
+  let all=[];for(const[a,b]of pairs)for(const p of G.paths(a,b,S.ok,S.extra,k))all.push({a,b,p});
   const per={};for(const o of all){const key=o.a+'-'+o.b,q=per[key]=(per[key]??-1)+1,A=L.n.get(o.a),B=L.n.get(o.b),c=pairs.length===1?all.length:k,off=(q-(c-1)/2)*(tall?125:115),d=Math.hypot(B.x-A.x,B.y-A.y)||1,z=o.p.nodes.length-1;
     o.p.nodes.forEach((i,t)=>{const f=t/z;put(i,A.x+(B.x-A.x)*f-(B.y-A.y)/d*off*Math.sin(f*3.14),A.y+(B.y-A.y)*f+(B.x-A.x)/d*off*Math.sin(f*3.14))});o.p.edges.forEach(e=>link(e,1))}
   const r=G.recommend(s,S.ok,S.rare,12);
@@ -101,17 +102,17 @@ mv.fit=()=>{if(!mv.size())return;const q=(f,p)=>{const z=G.T.map(f).sort((a,b)=>
 function match(){const f=S.f,q=fold(f.q||'');if(S.sort==='P'&&S.tab==='list'){let a=q?G.find(f.q,400,'p'):G.P;if(f.w)a=a.filter(n=>n.c===+f.w);return a}
   if(q&&!G.P[0].f)G.index();return G.T.filter(n=>(!q||q.split(' ').every(w=>n.f.includes(' '+w)))&&(!f.k||f.k.includes(n.k))&&(!f.w||n.c===+f.w)&&(!f.g||n.g.includes(f.g))&&(!f.y1||n.y>=f.y1)&&(!f.y2||n.y<=f.y2)&&(!f.r||n.rt>=f.r))}
 function cat(){const m=match();const ppl=S.sort==='P';if(S.tab==='map'){mine=m.slice().sort((a,b)=>COL.indexOf(col(a))-COL.indexOf(col(b)));$('mapnote').textContent=`${m.length.toLocaleString('en')} films and series. Neighbours share people; bigger dots weigh more. Zoom in to see titles.`;mv.redraw();return}
-  document.querySelectorAll('.tf').forEach(e=>e.hidden=ppl);$('sorts').querySelectorAll('button').forEach(b=>b.ariaPressed=b.dataset.s===S.sort);$('lh').textContent=SORT[S.sort][0];$('lp').textContent=SORT[S.sort][1];
+  document.querySelectorAll('.tf').forEach(e=>e.hidden=ppl||(wiki&&e.dataset.src==='imdb'));$('sorts').querySelectorAll('button').forEach(b=>b.ariaPressed=b.dataset.s===S.sort);$('lh').textContent=SORT[S.sort][0];$('lp').textContent=SORT[S.sort][1];
   if(!ppl)m.sort((a,b)=>S.sort==='rt'?b.rt-a.rt||b.v-a.v:S.sort==='h'?hid(b)-hid(a):b[S.sort]-a[S.sort]||b.v-a.v);
   $('cnt').textContent=m.length?`Found: ${m.length.toLocaleString('en')}`:'Nothing found. Loosen the filters.';
   $('items').innerHTML=m.slice(0,shown).map(n=>rec(n,n.person?esc(best(n)):S.sort==='fu'?fut(n):S.sort==='h'?`better known than only ${Math.round(n.V)}% of the catalogue`:n.st?pl(n.st,'star')+' in the credits':'')).join('');$('more').hidden=m.length<=shown}
-const hid=n=>n.rt<6?-99:n.h+n.W*.5;
+const hid=n=>n.rt&&n.rt<6?-99:n.h+n.W*.5;
 const best=p=>G.edges(p.i).map(x=>[G.w[x.e]*(G.node(x.j).V+20),x.j]).sort((a,b)=>b[0]-a[0]).slice(0,3).map(x=>name(G.node(x[1]))).join(', ');
 const fut=n=>{const a=G.edges(n.i).filter(x=>G.fu[x.e]).sort((x,y)=>G.node(y.j).m-G.node(x.j).m);return a.length?`${n.fu} before fame: ${esc(a.slice(0,3).map(x=>G.node(x.j).t).join(', '))}`:''};
 
 /* ---------- detail card ---------- */
 function open(i){const n=G.node(i),D=$('dlg'),ed=G.edges(i);const head=`<div class="top"><div><h2>${esc(name(n))}</h2><small>${n.person?'':(n.o?esc(n.o)+', ':'')}${yrs(n)}${n.person?'':', '+KIND[n.k]+', '+n.g.map(g=>g.toLowerCase()).join(', ')}</small><br><small class="row" style="gap:6px">${n.c>=0?dot({c:n.c})+esc(WORLDS[n.c][0]):''}</small></div><button data-x aria-label="Close">×</button></div>`;
-  let b='';if(n.person){b=`<p>Weight ${n.W}: stronger than ${Math.floor(n.W)}% of people in the graph.</p>`}else{b=`<div class="bars"><span>Weight</span><i><b style="width:${n.W}%"></b></i><span>${Math.round(n.W)}</span><span>Fame</span><i class="v"><b style="width:${n.V}%"></b></i><span>${Math.round(n.V)}</span></div><p style="margin:0 0 12px">IMDb ${n.rt.toFixed(1)}, ${n.v.toLocaleString('en')} votes. ${n.st?pl(n.st,'star')+' in the credits'+(n.fu?`, ${n.fu} of them before fame`:'')+'. ':''}</p>`}
+  let b='';if(n.person){b=`<p>Weight ${n.W}: stronger than ${Math.floor(n.W)}% of people in the graph.</p>`}else{b=`<div class="bars"><span>Weight</span><i><b style="width:${n.W}%"></b></i><span>${Math.round(n.W)}</span><span>Fame</span><i class="v"><b style="width:${n.V}%"></b></i><span>${Math.round(n.V)}</span></div><p style="margin:0 0 12px">${wiki?`Articles in ${n.v} Wikipedia languages. `:`IMDb ${n.rt.toFixed(1)}, ${n.v.toLocaleString('en')} votes. `}${n.st?pl(n.st,'star')+' in the credits'+(n.fu?`, ${n.fu} of them before fame`:'')+'. ':''}</p>`}
   const li=ed.sort((x,y)=>n.person?G.node(y.j).V*(G.w[y.e]+.2)-G.node(x.j).V*(G.w[x.e]+.2):(G.node(y.j).m*(G.w[y.e]+.35)-G.node(x.j).m*(G.w[x.e]+.35)));
   const item=x=>{const o=G.node(x.j);return`<li><button data-n="${x.j}">${dot(o)}<span>${esc(name(o))}<br><small>${n.person?o.y+', ':''}${roles(x.e)}${G.ep[x.e]?', '+pl(G.ep[x.e],'episode'):''}</small></span>${G.fu[x.e]?'<span class="tag">before fame</span>':''}</button></li>`};
   D.innerHTML=head+b+`<div class="row"><button data-add="${i}">${S.seeds.includes(i)?'Already picked':'Add to picks'}</button><button data-ex="${i}">Expand in graph</button>${n.person?'':`<button data-loc="${i}">Show on map</button>`}</div><h3 style="margin-top:18px">${n.person?'Work':'Who weighs most here'}</h3><ul class="ppl">${li.slice(0,40).map(item).join('')}</ul><a href="https://www.imdb.com/${n.person?'name/nm':'title/tt'}${String(n.id).padStart(7,'0')}/" target="_blank" rel="noopener">Open on IMDb</a>`;
@@ -119,14 +120,15 @@ function open(i){const n=G.node(i),D=$('dlg'),ed=G.edges(i);const head=`<div cla
 
 /* ---------- tabs and events ---------- */
 function go(t,push=1){S.tab=t;for(const s of['links','map','list'])$(s).hidden=s!==t;$('res').hidden=t!=='list';$('filters').hidden=t==='links';document.querySelectorAll('[data-tab]').forEach(b=>b.ariaSelected=b.dataset.tab===t);if(push&&location.hash!=='#'+t)history.replaceState(null,'','#'+t);
-  if(t==='links')lv.n0!==lv.w?lv.fit():lv.redraw();else{if(t==='map'){document.querySelectorAll('.tf').forEach(e=>e.hidden=false);if(!mv.k0)mv.fit()}cat()}}
+  if(t==='links')lv.n0!==lv.w?lv.fit():lv.redraw();else{if(t==='map'){document.querySelectorAll('.tf').forEach(e=>e.hidden=wiki&&e.dataset.src==='imdb');if(!mv.k0)mv.fit()}cat()}}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!$('q-wrap').contains(e.target))$('sug').hidden=true;if(!b){if(e.target===$('dlg'))$('dlg').close();return}const d=b.dataset;
   if(d.tab)go(d.tab);else if(d.rm){S.seeds=S.seeds.filter(i=>i!==+d.rm);run()}else if(d.add){$('dlg').close();add(+d.add);scrollTo(0,0)}else if(d.sg){$('q').value='';$('sug').hidden=true;add(+d.sg)}
   else if(d.ex){$('dlg').close();go('links');expand(+d.ex);$('cv').scrollIntoView({block:'center'})}else if(d.loc){$('dlg').close();S.f={};syncF();go('map');const n=G.T[+d.loc];mv.k=mv.k0*14;mv.x=mv.w/2-n.x*mv.k;mv.y=mv.h/2-n.yy*mv.k;mv.redraw();$('mv').scrollIntoView({block:'center'})}
-  else if(d.n)open(+d.n);else if('x'in d)$('dlg').close();else if(d.mode){S.mode=d.mode;run()}else if(d.p){S.ok[d.p]=S.ok[d.p]?0:1;if(!Object.values(S.ok).some(x=>x))S.ok[d.p]=1;run()}else if(d.s){S.sort=d.s;shown=30;cat()}else if(d.pre){S.seeds=PRE[+d.pre][1].map(i=>byId(['t',i])).filter(i=>i!=null);run()}});
+  else if(d.n)open(+d.n);else if('x'in d)$('dlg').close();else if(d.p){S.ok[d.p]=S.ok[d.p]?0:1;if(!Object.values(S.ok).some(x=>x))S.ok[d.p]=1;run()}else if(d.s){S.sort=d.s;shown=30;cat()}else if(d.pre){S.seeds=PRE[+d.pre][1].map(i=>byId(['t',i])).filter(i=>i!=null);run()}});
 $('more').onclick=()=>{shown+=30;cat()};
 let ty;$('q').oninput=()=>{clearTimeout(ty);ty=setTimeout(()=>{const r=G.find($('q').value,9);$('sug').innerHTML=r.map(n=>`<button data-sg="${n.i}">${dot(n)}<span>${esc(name(n))} <small>${n.person?yrs(n):n.y+', '+KIND[n.k]+(n.o?', '+esc(n.o):'')}</small></span></button>`).join('')||'<p style="padding:0 12px">Not found. Try the original title.</p>';$('sug').hidden=!$('q').value.trim()},120)};
 $('q').onkeydown=e=>{const a=[...$('sug').querySelectorAll('button')],i=a.findIndex(b=>b.classList.contains('on'));if(e.key==='Enter'&&a.length)a[Math.max(0,i)].click();else if(e.key==='Escape')$('sug').hidden=true;else if(e.key[0]==='A'&&e.key.length>7&&a.length){e.preventDefault();a[i]?.classList.remove('on');const j=(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length;a[j].classList.add('on');a[j].scrollIntoView({block:'nearest'})}};
+$('extra').onchange=()=>{S.extra=+$('extra').value;run()};
 $('rare').onchange=()=>{S.rare=+$('rare').value;run()};
 const FF={fq:'q',fk:'k',fw:'w',fg:'g',y1:'y1',y2:'y2',fr:'r'};
 function syncF(){for(const[i,k]of Object.entries(FF))$(i).value=S.f[k]??(i==='fr'?0:'');$('frv').textContent=S.f.r||0;$('gm').value=S.g}
@@ -136,7 +138,7 @@ addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(G&&['links'
 const ro=new ResizeObserver(()=>{if(!G)return;if(S.tab==='links'){lv.fit()}else if(S.tab==='map'){mv.size();mv.redraw()}});ro.observe($('cv'));ro.observe($('mv'));
 
 async function boot(d){try{let got=0;const tot=8.4e6,tick=n=>{got+=n;$('bar').style.width=Math.min(100,got/tot*100)+'%'};
-  const[t,p,w]=await Promise.all([get('titles.csv',tick),get('people.csv',tick),fetch('worlds.json').then(r=>r.json())]);$('loadt').textContent='Building the graph…';await new Promise(r=>setTimeout(r,20));Object.assign(WORLDS,w);G=new Graph(t,p)}catch(e){$('loadt').textContent='Could not load the data files. Run python pipeline/build.py first, then reload.';console.error(e);return}
+  const[t,p,w,mt]=await Promise.all([get('titles.csv',tick),get('people.csv',tick),fetch('worlds.json').then(r=>r.json()),fetch('meta.json').then(r=>r.json())]);$('loadt').textContent='Building the graph…';await new Promise(r=>setTimeout(r,20));Object.assign(WORLDS,w);META=mt;wiki=META.source==='wikidata';if(wiki)delete SORT.rt;document.querySelectorAll('[data-src]').forEach(e=>e.hidden=e.dataset.src!==META.source);document.querySelectorAll('[data-built]').forEach(e=>e.textContent=META.built);G=new Graph(t,p)}catch(e){$('loadt').textContent='Could not load the data files. Run python pipeline/build.py first, then reload.';console.error(e);return}
   try{await Promise.race([document.fonts.load('600 14px "Sofia Sans"','Ag'),new Promise(r=>setTimeout(r,1500))])}catch(e){}
   $('planes').innerHTML=Object.entries(PL).map(([k,v])=>`<button data-p="${k}">${v}</button>`).join('');$('sorts').innerHTML=Object.entries(SORT).map(([k,v])=>`<button data-s="${k}">${v[0]}</button>`).join('');
   $('pre').innerHTML='<small>Try:</small>'+PRE.map((p,i)=>`<button data-pre="${i}">${p[0]}</button>`).join('');

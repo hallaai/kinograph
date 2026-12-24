@@ -1,7 +1,8 @@
-# IMDb data and everything derived from it stays local
+# built data stays local
 data/
 site/titles.csv
 site/people.csv
 site/worlds.json
 __pycache__/
 .venv/
+site/meta.json

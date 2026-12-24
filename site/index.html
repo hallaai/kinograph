@@ -58,7 +58,7 @@ nav{display:flex;gap:6px}nav button{flex:1 0 auto}
 <div id="seeds" class="row"></div><div id="pre" class="row" style="margin-bottom:12px"></div></div>
 <div class="stage"><canvas id="cv" aria-label="Graph of connections between your picks. The paths are listed as text below."></canvas><div class="zoom"><button data-z="1.4" aria-label="Zoom in">+</button><button data-z=".7" aria-label="Zoom out">−</button><button data-z="0" aria-label="Fit all">⤢</button></div></div>
 <div class="w"><small id="hint" style="display:block;padding-top:8px">Coloured discs are titles, rings are people. Bigger nodes weigh more. Tap a node to open it.</small>
-<div class="ctl"><div><span class="l">Path style</span><div class="row"><button id="m-short" data-mode="short">Shortest</button><button id="m-strong" data-mode="strong">Through strong nodes</button></div></div>
+<div class="ctl"><div><label for="extra">Path length: <span id="exv"></span></label><input type="range" id="extra" min="0" max="3" step="1" value="1"><div class="ends"><small>shortest</small><small>longer, heavier nodes</small></div></div>
 <div><span class="l">Links to follow</span><div class="row pl" id="planes"></div></div>
 <div><label for="rare">Recommendations</label><input type="range" id="rare" min="0" max="1" step=".1" value=".5"><div class="ends"><small>well known</small><small>rare</small></div></div></div>
 <div id="out" aria-live="polite"></div></div></section>
@@ -78,7 +78,7 @@ nav{display:flex;gap:6px}nav button{flex:1 0 auto}
 <div><label for="fw">World of cinema</label><select id="fw"></select></div>
 <div class="tf"><label for="fg">Genre</label><select id="fg"></select></div>
 <div class="tf"><label for="y1">Years</label><div class="two"><input type="number" id="y1" placeholder="from 1895" aria-label="From year"><input type="number" id="y2" placeholder="to 2026" aria-label="To year"></div></div>
-<div class="tf"><label for="fr">IMDb rating from <span id="frv">0</span></label><input type="range" id="fr" min="0" max="9" step=".5" value="0"></div>
+<div class="tf" data-src="imdb"><label for="fr">IMDb rating from <span id="frv">0</span></label><input type="range" id="fr" min="0" max="9" step=".5" value="0"></div>
 <div class="tf"><label for="gm">What gives weight</label><input type="range" id="gm" min="0" max="1" step=".25" value=".25"><div class="ends"><small>number of stars</small><small>their concentration</small></div></div></div></details></div>
 <section id="res" hidden><div class="w"><small id="cnt"></small><div class="recs" id="items"></div><button id="more">Show more</button></div></section>
 <style>
@@ -92,9 +92,11 @@ dialog{background:var(--up);color:var(--ink);border:1px solid var(--line);border
 <dialog id="dlg"></dialog>
 <section id="about"><div class="w"><h2>How weight works</h2>
 <p>A person’s strength comes from their best work, and each of those titles in turn gets its weight from the people in it. The calculation goes round until the numbers settle, as in PageRank. A title never counts towards the strength of a person who is voting for it, so no film can lift itself.</p>
-<p>A guest in one episode passes on about half of their strength, a lead passes on all of it. Voice work counts for less; otherwise anime dubbing casts fill the whole top. National cinemas that draw fewer IMDb votes get a correction.</p>
+<p>A guest in one episode passes on about half of their strength, a lead passes on all of it. Voice work counts for less; otherwise anime dubbing casts fill the whole top. National cinemas that draw less attention get a correction.</p>
 <p>“Before fame” means the actor appeared here earlier than in their first notable part. It is an estimate from the data, not a biography.</p>
-<p class="dim">The graph found the worlds of cinema by itself from shared people; only their names were added by hand. The data holds credited people only, so true uncredited extras are missing. Included: films and series with 5,000+ votes (2,500+ when the original title is foreign), without documentaries and talk shows. Cards list the weightiest credits.</p>
-<p class="dim">Information courtesy of IMDb (<a href="https://www.imdb.com">imdb.com</a>). Used with permission. For personal, non-commercial use.</p></div></section>
+<p class="dim">The graph found the worlds of cinema by itself from shared people; only their names were added by hand. The data holds credited people only, so true uncredited extras are missing. Cards list the weightiest credits.</p>
+<p class="dim" data-src="imdb">Films and series with 5,000+ votes (2,500+ when the original title is foreign), without documentaries and talk shows. Information courtesy of IMDb (<a href="https://www.imdb.com">imdb.com</a>). Used with permission. For personal, non-commercial use.</p>
+<p class="dim" data-src="wikidata" hidden>Data from <a href="https://www.wikidata.org">Wikidata</a>, public domain (CC0), built on <span data-built></span>. Wikidata has no audience ratings: fame is the number of Wikipedia languages with an article about the title, and awards hint at quality. Volunteers fill it in, so cast lists are uneven, and guests are missing where an episode has no entry of its own.</p>
+<p class="dim">Code: <a href="https://github.com/hallaai/kinograph">github.com/hallaai/kinograph</a></p></div></section>
 </main>
 <script src="core.js"></script><script src="app.js"></script></body></html>

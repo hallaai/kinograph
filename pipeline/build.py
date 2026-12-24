@@ -6,7 +6,7 @@
 Writes site/titles.csv, site/people.csv and site/worlds.json. These files are derived
 from IMDb data and must not be committed or redistributed (see README).
 """
-import argparse, json, os, urllib.request
+import argparse, datetime, json, os, urllib.request
 import duckdb, igraph as ig, leidenalg as la, numpy as np, pandas as pd, scipy.sparse as sp, umap
 from sklearn.decomposition import TruncatedSVD
 from sklearn.preprocessing import normalize
@@ -142,7 +142,11 @@ def strength(T, G, P):
     t, p = G.ti.values, G.pi.values
     rating = (T.v * T.r + 3000 * 6.4) / (T.v + 3000)
     fame = .5 * np.clip((np.log10(T.v) - 2.8) / 3, .1, 1) + .5 * T.groupby("com").v.rank(pct=True) ** 1.5
-    prior = (np.clip((rating - 4.5) / 4, 0, 1) ** 1.5 * fame).values
+    quality = np.clip((rating - 4.5) / 4, 0, 1) ** 1.5
+    if "quality" in T:  # Wikidata: no ratings, and v counts Wikipedia languages instead of votes
+        quality = .7 * T.quality
+        fame = .5 * np.clip(np.log(T.v / 5) / np.log(20), .1, 1) + .5 * T.groupby("com").v.rank(pct=True) ** 1.5
+    prior = (quality * fame).values
     q, share = prior.copy(), .35 + .65 * np.clip(w, 0, 1)
     for step in range(40):
         e = w * q[t]
@@ -191,13 +195,8 @@ def layout(T, G, P):
     return np.round((xy - np.median(xy, 0)) * 100).astype(int)
 
 
-def main():
-    a = argparse.ArgumentParser()
-    a.add_argument("--raw", default="data")
-    a.add_argument("--out", default="site")
-    a = a.parse_args()
-    download(a.raw)
-    T, E, names, episodes, ru = load(a.raw, f"{a.raw}/tmp")
+def build(T, E, names, episodes, ru, out, meta):
+    """Everything after loading, shared by the IMDb and Wikidata sources."""
     log(len(T), "titles,", len(E), "credits")
     G, people = edges(T, E, episodes)
     P, N = len(people), len(T)
@@ -248,10 +247,11 @@ def main():
     used = used[np.argsort(-M[used], kind="stable")]
     new = np.full(P, -1)
     new[used] = np.arange(len(used))
-    os.makedirs(a.out, exist_ok=True)
+    os.makedirs(out, exist_ok=True)
     pd.DataFrame(dict(id=names.n[used].str[2:].astype(int), name=names.nm[used].fillna("?"), b=names.b[used].astype("Int64"),
-                      d=names.d[used].astype("Int64"), m=np.round(M[used] * 100).astype(int), w=pc[used])
-                 ).to_csv(f"{a.out}/people.csv", index=False)
+                      d=names.d[used].astype("Int64"), m=np.round(M[used] * 100).astype(int), w=pc[used],
+                      r=names.ru[used].fillna("") if "ru" in names else "")
+                 ).to_csv(f"{out}/people.csv", index=False)
     xy = layout(T, G, P)
     K = G[keep].sort_values(["ti", "c"], ascending=[True, False])
     # edge token: person, role letters, weight 0-9, "f" for before fame, "x12" for episodes
@@ -262,11 +262,18 @@ def main():
     pd.DataFrame(dict(id=T.tconst.str[2:].astype(int), t=T.pt, o=np.where(T.ot != T.pt, T.ot, ""), r=np.where(r != T.pt, r, ""),
                       k=T.tt.map(KIND), y=T.y, ye=T.ye.astype("Int64"), g=T.g.fillna(""), rt=T.r.round(1), v=T.v, c=T.com,
                       S=T.S.round(3), n=T.n, st=T.stars, fu=T.fut, mx=xy[:, 0], my=xy[:, 1], e=e)
-                 ).to_csv(f"{a.out}/titles.csv", index=False)
-    with open(f"{a.out}/worlds.json", "w") as f:
+                 ).to_csv(f"{out}/titles.csv", index=False)
+    with open(f"{out}/worlds.json", "w") as f:
         json.dump(worlds, f, ensure_ascii=False, indent=1)
-    log("done:", a.out)
+    with open(f"{out}/meta.json", "w") as f:
+        json.dump(dict(meta, titles=N, people=len(used), links=int(keep.sum())), f)
+    log("done:", out)
 
 
 if __name__ == "__main__":
-    main()
+    a = argparse.ArgumentParser()
+    a.add_argument("--raw", default="data")
+    a.add_argument("--out", default="site")
+    a = a.parse_args()
+    download(a.raw)
+    build(*load(a.raw, f"{a.raw}/tmp"), a.out, dict(source="imdb", built=datetime.date.today().isoformat()))
