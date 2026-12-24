@@ -10,44 +10,43 @@ import argparse, datetime, gzip, os, re, time, urllib.parse, urllib.request
 import numpy as np, pandas as pd
 from build import build, log
 
-ENDPOINTS = ["https://qlever.dev/api/wikidata", "https://qlever.cs.uni-freiburg.de/api/wikidata"]
+ENDPOINT = "https://qlever.dev/api/wikidata"
 AGENT = "Kinograph/1.0 (https://github.com/hallaai/kinograph)"
-MIN_WIKIS, MAX_TITLES = 7, 30000
+MIN_WIKIS, MAX_TITLES, BATCH = 7, 30000, 4000
 PREFIX = """PREFIX wd: <http://www.wikidata.org/entity/> PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX schema: <http://schema.org/>
-PREFIX wikibase: <http://wikiba.se/ontology#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX wikibase: <http://wikiba.se/ontology#>
 """
 ROLES = dict(P161="actor", P725="actor", P57="director", P58="writer", P170="writer", P86="composer",
              P344="cinematographer", P1040="editor", P162="producer")
-FILM = f"""{{ SELECT DISTINCT ?f WHERE {{ VALUES ?class {{ wd:Q11424 wd:Q5398426 }}
-  ?f wdt:P31/wdt:P279* ?class . @WIKIS@ FILTER(?n >= {MIN_WIKIS}) }} }}"""
-# Endpoints store the number of Wikipedia articles in different places, so fetch() tries these in turn.
-WIKIS = ["?f wikibase:sitelinks ?n .", "?f ^schema:about/wikibase:sitelinks ?n .",
-         "{ SELECT ?f (COUNT(DISTINCT ?a) AS ?n) WHERE { ?a schema:about ?f . ?a schema:isPartOf ?w } GROUP BY ?f }"]
-PEOPLE = f"{{ SELECT DISTINCT ?p WHERE {{ {FILM} ?f {'|'.join('wdt:' + p for p in ROLES)} ?p }} }}"
 LANGS = 'FILTER(LANG(?l) = "en" || LANG(?l) = "mul" || LANG(?l) = "ru")'
 EPISODE = "?e wdt:P31/wdt:P279* wd:Q21191270 . ?e wdt:P179 ?f ."
 
-QUERIES = {
-    "titles": f"SELECT ?f ?imdb ?n WHERE {{ {FILM} ?f wdt:P345 ?imdb . @WIKIS@ }}",
-    "series": f"SELECT DISTINCT ?f WHERE {{ {FILM} ?f wdt:P31/wdt:P279* wd:Q5398426 }}",
-    "title_labels": f"SELECT ?f ?l WHERE {{ {FILM} ?f rdfs:label ?l . {LANGS} }}",
-    "original": f"SELECT ?f ?l WHERE {{ {FILM} ?f wdt:P1476 ?l }}",
-    "dates": f"SELECT ?f ?d WHERE {{ {FILM} ?f wdt:P577|wdt:P580 ?d }}",
-    "ends": f"SELECT ?f ?d WHERE {{ {FILM} ?f wdt:P582 ?d }}",
-    "kinds": f'SELECT ?f ?l WHERE {{ {FILM} ?f wdt:P31|wdt:P136 ?g . ?g rdfs:label ?l . FILTER(LANG(?l) = "en") }}',
-    "awards": f"SELECT ?f ?a WHERE {{ {FILM} ?f wdt:P166 ?a }}",
-    "nominations": f"SELECT ?f ?a WHERE {{ {FILM} ?f wdt:P1411 ?a }}",
-    "episodes": f"SELECT ?e ?f ?d WHERE {{ {EPISODE} OPTIONAL {{ ?e wdt:P577 ?d }} }}",
-    "people": f"SELECT ?p ?imdb WHERE {{ {PEOPLE} ?p wdt:P345 ?imdb }}",
-    "people_labels": f"SELECT ?p ?l WHERE {{ {PEOPLE} ?p rdfs:label ?l . {LANGS} }}",
-    "born": f"SELECT ?p ?d WHERE {{ {PEOPLE} ?p wdt:P569 ?d }}",
-    "died": f"SELECT ?p ?d WHERE {{ {PEOPLE} ?p wdt:P570 ?d }}",
-}
-for prop in ROLES:
-    QUERIES[f"credit_{prop}"] = f"SELECT ?f ?p WHERE {{ {FILM} ?f wdt:{prop} ?p }}"
+
+def of_class(q):
+    return (f"SELECT DISTINCT ?f ?n WHERE {{ {{ SELECT DISTINCT ?c WHERE {{ ?c wdt:P279* wd:{q} }} }} "
+            f"?f wdt:P31 ?c . ?f wikibase:sitelinks ?n . FILTER(?n >= {MIN_WIKIS}) }}")
+
+
+# The server stops long queries, so only these run over the whole of Wikidata ...
+WHOLE = {"films": of_class("Q11424"), "series": of_class("Q5398426"),
+         "episodes": f"SELECT ?e ?f ?d WHERE {{ {EPISODE} OPTIONAL {{ ?e wdt:P577 ?d }} }}"}
 for prop in ("P161", "P57", "P58"):
-    QUERIES[f"episode_{prop}"] = f"SELECT ?e ?p WHERE {{ {EPISODE} ?e wdt:{prop} ?p }}"
+    WHOLE[f"episode_{prop}"] = f"SELECT ?e ?p WHERE {{ {EPISODE} ?e wdt:{prop} ?p }}"
+# ... and the rest ask about a few thousand known titles or people at a time.
+TITLES = {"titles": ("?f ?imdb ?n", "?f wdt:P345 ?imdb . ?f wikibase:sitelinks ?n"),
+          "title_labels": ("?f ?l", f"?f rdfs:label ?l . {LANGS}"),
+          "original": ("?f ?l", "?f wdt:P1476 ?l"),
+          "dates": ("?f ?d", "?f wdt:P577|wdt:P580 ?d"),
+          "ends": ("?f ?d", "?f wdt:P582 ?d"),
+          "kinds": ("?f ?l", '?f wdt:P31|wdt:P136 ?g . ?g rdfs:label ?l . FILTER(LANG(?l) = "en")'),
+          "awards": ("?f ?a", "?f wdt:P166 ?a"),
+          "nominations": ("?f ?a", "?f wdt:P1411 ?a")}
+for prop in ROLES:
+    TITLES[f"credit_{prop}"] = ("?f ?p", f"?f wdt:{prop} ?p")
+PEOPLE = {"people": ("?p ?imdb", "?p wdt:P345 ?imdb"),
+          "people_labels": ("?p ?l", f"?p rdfs:label ?l . {LANGS}"),
+          "born": ("?p ?d", "?p wdt:P569 ?d"),
+          "died": ("?p ?d", "?p wdt:P570 ?d")}
 
 # Wikidata has thousands of genre labels; these words map them onto the genres the page offers.
 GENRES = {"Action": "action|martial arts", "Adventure": "adventure", "Animation": "animat|anime", "Biography": "biograph",
@@ -61,45 +60,65 @@ SKIP = ("documentary|short film|talk show|reality|news program|game show|quiz|po
 
 
 def ask(name, query, tries=6):
-    """Run one query, trying the endpoints in turn. Returns the TSV body, or None."""
+    """Run one query and return the header line and the rows as bytes."""
     for attempt in range(tries):
-        url = ENDPOINTS[attempt % len(ENDPOINTS)]
         try:
-            req = urllib.request.Request(url, urllib.parse.urlencode({"query": PREFIX + query}).encode(),
+            req = urllib.request.Request(ENDPOINT, urllib.parse.urlencode({"query": PREFIX + query}).encode(),
                                          {"Accept": "text/tab-separated-values", "User-Agent": AGENT})
-            body = urllib.request.urlopen(req, timeout=600).read()
+            body = urllib.request.urlopen(req, timeout=300).read()
             if body.startswith(b"?"):
-                return body
-            log(name, url, "unexpected answer:", body[:300])
+                head, _, rows = body.partition(b"\n")
+                return head, rows if rows.endswith(b"\n") or not rows else rows + b"\n"
+            log(name, "unexpected answer:", body[:300])
         except Exception as e:
-            log(name, url, "failed:", e, e.read()[:500] if hasattr(e, "read") else "")
+            log(name, "failed:", e, e.read()[:300] if hasattr(e, "read") else "")
         time.sleep(10 * (attempt + 1))
+    raise SystemExit(f"query '{name}' failed {tries} times, see the messages above")
+
+
+def save(raw, name, queries):
+    path = f"{raw}/{name}.tsv.gz"
+    if os.path.exists(path):
+        return
+    head, rows = b"", []
+    for q in queries:
+        head, part = ask(name, q)
+        rows.append(part)
+        time.sleep(.5)
+    rows = b"".join(rows)
+    log(name, rows.count(b"\n"), "rows in", len(queries), "queries")
+    if not rows:
+        raise SystemExit(f"query '{name}' came back empty")
+    with gzip.open(path + ".part", "wb") as f:
+        f.write(head + b"\n" + rows)
+    os.rename(path + ".part", path)
+
+
+def batches(ids, var, group):
+    for name, (columns, pattern) in group.items():
+        yield name, [f"SELECT {columns} WHERE {{ VALUES {var} {{ {' '.join('wd:' + i for i in ids[k:k + BATCH])} }} {pattern} }}"
+                     for k in range(0, len(ids), BATCH)]
 
 
 def fetch(raw):
     os.makedirs(raw, exist_ok=True)
-    todo = [n for n in QUERIES if not os.path.exists(f"{raw}/{n}.tsv.gz")]
-    if not todo:
-        return
-    for wikis in WIKIS:
-        body = ask("probe", f"SELECT (COUNT(?f) AS ?c) WHERE {{ {FILM} }}".replace("@WIKIS@", wikis), 2) or b"?c\n0"
-        found = int(re.search(r"\d+", body.decode().split("\n", 1)[1])[0])
-        log("probe:", found, "titles with", wikis)
-        if found > 5000:
-            break
-    else:
-        raise SystemExit("no way of counting Wikipedia articles found enough titles")
-    for name in todo:
-        body = ask(name, QUERIES[name].replace("@WIKIS@", wikis))
-        if body is None:
-            raise SystemExit(f"query '{name}' failed on every endpoint, see the messages above")
-        rows = body.count(b"\n") - 1
-        log(name, rows, "rows")
-        if not rows:
-            raise SystemExit(f"query '{name}' came back empty")
-        with gzip.open(f"{raw}/{name}.tsv.gz", "wb") as f:
-            f.write(body)
-        time.sleep(2)
+    for name, q in WHOLE.items():
+        save(raw, name, [q])
+    found = pd.concat([table(raw, "films"), table(raw, "series")]).drop_duplicates("f")
+    found = found.assign(n=found.n.astype(int)).sort_values(["n", "f"], ascending=[False, True])
+    titles = found.f.head(MAX_TITLES * 3 // 2).tolist()  # some of them are dropped later
+    log(len(found), "titles found,", len(titles), "kept for the next queries")
+    for name, queries in batches(titles, "?f", TITLES):
+        save(raw, name, queries)
+    series_of = table(raw, "episodes").drop_duplicates("e").set_index("e").f
+    links = [table(raw, f"credit_{p}")[["f", "p"]] for p in ROLES]
+    links += [table(raw, f"episode_{p}").assign(f=lambda d: d.e.map(series_of))[["f", "p"]] for p in ("P161", "P57", "P58")]
+    links = pd.concat(links)
+    seen = links[links.f.isin(set(titles))].drop_duplicates().p.value_counts()
+    people = sorted(p for p in seen[seen >= 2].index if re.fullmatch(r"Q\d+", p))  # one title links nothing
+    log(len(people), "people link at least two titles")
+    for name, queries in batches(people, "?p", PEOPLE):
+        save(raw, name, queries)
 
 
 def table(raw, name):
